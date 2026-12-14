@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from app.services import supabase
 import cv2
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query, status
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from sqlalchemy.orm import Session
 from app.services.permissions import can_manage
 from app.database import get_db
@@ -16,7 +16,7 @@ from app.models.project import Project
 from app.models.reel import Reel
 from app.models.audit_log import AuditLog
 from app.services.storage import storage_service
-from app.routers.auth import get_current_user, get_current_admin
+from app.routers.auth import get_current_user
 from app.config import settings
 
 router = APIRouter(prefix="/reels", tags=["Reels de Pitch"])
@@ -103,7 +103,7 @@ async def upload_reel(
             detail=f"La durée du Reel dépasse la limite de {settings.MAX_VIDEO_DURATION_SECONDS} secondes."
         )
 
-    content = await file.read()
+    content = await file.read(settings.MAX_VIDEO_SIZE_MB * 1024 * 1024 + 1)
     if len(content) > settings.MAX_VIDEO_SIZE_MB * 1024 * 1024:
         raise HTTPException(400, "Vidéo trop volumineuse.")
     with TemporaryDirectory() as directory:
@@ -142,8 +142,6 @@ async def upload_reel(
         status="draft"
     )
     db.add(reel)
-    db.commit()
-    db.refresh(reel)
 
     db.add(AuditLog(
         actor_id=current_user.id,
@@ -156,46 +154,64 @@ async def upload_reel(
 
     return reel_to_dict(reel, project)
 
+def lock_reel(db, reel_id, user):
+    # Le verrou du projet sérialise aussi les approbations de deux vidéos concurrentes.
+    project = db.query(Project).join(Reel).filter(Reel.id == reel_id).with_for_update(of=Project).first()
+    if not project:
+        raise HTTPException(404, "Reel introuvable.")
+    if not can_manage(user, project):
+        raise HTTPException(403, "Action non autorisée.")
+    return db.query(Reel).filter_by(id=reel_id).with_for_update().one(), project
+
+
+def transition(db, reel, user, target, notes=None):
+    previous = reel.status
+    reel.status, reel.admin_notes = target, notes
+    db.add(AuditLog(actor_id=user.id, action=f"reel_{target}", entity_type="reel", entity_id=reel.id,
+                    details_json=json.dumps({"from": previous, "to": target, "admin_notes": notes},
+                                            ensure_ascii=False)))
+
+
 @router.post("/{reel_id}/submit")
-def submit_reel(
-    reel_id: str,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    reel = db.query(Reel).filter(Reel.id == reel_id).first()
-    if not reel:
-        raise HTTPException(status_code=404, detail="Reel introuvable")
-
-    if not can_manage(current_user, reel.project):
-        raise HTTPException(status_code=403, detail="Seul le porteur peut soumettre son Reel.")
-
-    require_active(reel.project)
-    reel.status = "submitted"
-    reel.admin_notes = None
+def submit_reel(reel_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    reel, project = lock_reel(db, reel_id, current_user)
+    require_active(project)
+    if reel.status not in ("draft", "changes_requested"):
+        raise HTTPException(409, "Cette vidéo ne peut plus être soumise.")
+    transition(db, reel, current_user, "submitted")
     db.commit()
-    return reel_to_dict(reel)
+    return reel_to_dict(reel, project)
+
 
 @router.post("/{reel_id}/withdraw")
-def withdraw_reel(
-    reel_id: str,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    reel = db.query(Reel).filter(Reel.id == reel_id).first()
-    if not reel:
-        raise HTTPException(status_code=404, detail="Reel introuvable")
-
-    if not can_manage(current_user, reel.project):
-        raise HTTPException(status_code=403, detail="Action non autorisée")
-
-    reel.status = "withdrawn"
+def withdraw_reel(reel_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    reel, project = lock_reel(db, reel_id, current_user)
+    if reel.status == "withdrawn":
+        raise HTTPException(409, "Cette vidéo est déjà retirée.")
+    transition(db, reel, current_user, "withdrawn")
     db.commit()
-    return reel_to_dict(reel)
+    return reel_to_dict(reel, project)
+
+
+@router.get("/{reel_id}/preview")
+def preview_reel(reel_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    reel = db.get(Reel, reel_id)
+    if not reel:
+        raise HTTPException(404, "Reel introuvable.")
+    if not can_manage(user, reel.project):
+        raise HTTPException(403, "Prévisualisation privée.")
+    headers = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+    mime = "video/quicktime" if reel.video_path.lower().endswith(".mov") else "video/mp4"
+    if settings.INVESTMAP_SUPABASE:
+        return Response(supabase.read(reel.video_path, "reels"), headers=headers, media_type=mime)
+    if not Path(reel.video_path).is_file():
+        raise HTTPException(404, "Fichier vidéo introuvable.")
+    return FileResponse(reel.video_path, headers=headers, media_type=mime)
+
 
 @router.get("/{reel_id}/stream")
 def stream_reel(
     reel_id: str,
-    token: Optional[str] = Query(None),
     db: Session = Depends(get_db)
 ):
     reel = db.query(Reel).filter(Reel.id == reel_id).first()
@@ -208,10 +224,7 @@ def stream_reel(
         raise HTTPException(status_code=404, detail="Projet introuvable")
 
     if reel.status != "published" or project.status != "published":
-        # Vérification par token signé si en cours d'examen
-        if not token:
-            raise HTTPException(status_code=403, detail="Vidéo non publiée ou accès restreint")
-        storage_service.verify_signed_token(token, reel_id, "reel")
+        raise HTTPException(403, "Vidéo non publiée ou accès restreint.")
 
     if settings.INVESTMAP_SUPABASE:
         return RedirectResponse(supabase.signed_url(reel.video_path, "reels", 300),
@@ -223,5 +236,5 @@ def stream_reel(
     return FileResponse(
         path=str(file_path),
         media_type="video/mp4",
-        headers={"Accept-Ranges": "bytes"}
+        headers={"Accept-Ranges": "bytes", "Cache-Control": "no-store"}
     )

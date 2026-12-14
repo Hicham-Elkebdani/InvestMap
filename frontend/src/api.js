@@ -306,8 +306,14 @@ export const api = {
     return handleResponse(res);
   },
 
+  previewReel: async (id, signal) => {
+    const res = await apiFetch('/api/reels/' + id + '/preview', { headers: getHeaders(false), signal });
+    if (!res.ok) return handleResponse(res);
+    return res.blob();
+  },
+
   getAdminPendingReels: async () => {
-    const res = await apiFetch(`${API_BASE}/admin/pending-reels`, {
+    const res = await apiFetch(`${API_BASE}/admin/pending-reels?include_published=true`, {
       headers: getHeaders()
     });
     return handleResponse(res);

@@ -14,6 +14,7 @@ import ProjectAnalytics from './components/ProjectAnalytics';
 import { projectImage, projectImageFallback } from './projectImages';
 import ContactModal from './components/ContactModal';
 import ProjectDocuments from './components/ProjectDocuments';
+import ReelModeration, { ReelDecision } from './components/ReelModeration';
 import ProjectReview, { ReviewHistory } from './components/ProjectReview';
 import ProjectActions from './components/ProjectActions';
 import FactReviewModal from './components/FactReviewModal';
@@ -526,6 +527,7 @@ export default function App() {
       form.append('file', file);
       const reel = await api.uploadReel(form);
       await api.submitReel(reel.id);
+      await refreshPortfolio();
       alert('Pitch vidéo envoyé pour validation. Il apparaîtra après publication par un administrateur.');
     } catch (err) {
       alert(`Impossible de déposer la vidéo : ${err.message}`);
@@ -717,8 +719,11 @@ export default function App() {
 
                 <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div><span className="text-xs font-bold text-slate-700 block">Pitch vidéo</span><span className="text-[11px] text-slate-500">MP4 vertical 9:16 · 60 secondes max · 50 Mo max</span></div>
-                  <label className="bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer"><Film className="w-3.5 h-3.5" /><span>{uploadingReelProjId === proj.id ? 'Envoi en cours...' : 'Déposer une vidéo'}</span><input type="file" accept="video/mp4,.mp4,.mov" disabled={uploadingReelProjId === proj.id} onChange={event => handleVideoUpload(proj.id, event.target.files?.[0])} className="hidden" /></label>
+                  <label className="bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer"><Film className="w-3.5 h-3.5" /><span>{uploadingReelProjId === proj.id ? 'Envoi en cours...' : 'Déposer une vidéo'}</span><input type="file" accept="video/mp4,.mp4,.mov" disabled={uploadingReelProjId === proj.id} onChange={event => { handleVideoUpload(proj.id, event.target.files?.[0]); event.target.value = ''; }} className="hidden" /></label>
                 </div>
+
+                {proj.managed_reels.map(reel => <ReelDecision key={reel.id + reel.status}
+                  reel={reel} refresh={refreshPortfolio} />)}
 
                 {version?.admin_notes && (
                   <div className="bg-amber-50 border border-amber-200 p-3 rounded-xl text-xs text-amber-900">
@@ -816,6 +821,8 @@ export default function App() {
           </div>
         )}
       </div>
+
+      <ReelModeration reels={pendingReels} refresh={refreshAfterReview} />
 
       <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-4">
         <ManageAccess />

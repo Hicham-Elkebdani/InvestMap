@@ -39,3 +39,12 @@ couverture ou les PDF, puis soumettre de nouveau. La file de modération affiche
 uniquement les versions soumises. L’interface envoie l’identifiant de la soumission
 examinée pour détecter un avis périmé. Les décisions et les transitions sont
 horodatées, attribuées et consultables depuis l’espace du porteur.
+
+## F10 — Vidéos de présentation
+
+La prévisualisation privée est réservée au porteur du projet et aux administrateurs.
+L’administrateur peut demander des corrections avec un motif ou publier une vidéo
+soumise si le projet est public. Une approbation retire l’ancienne vidéo du même projet.
+Le porteur voit la décision et peut déposer une nouvelle vidéo. Un retrait ou un
+archivage coupe le fil et les nouvelles demandes de lecture publique. Les liens
+Storage de lecture déjà émis expirent après cinq minutes.

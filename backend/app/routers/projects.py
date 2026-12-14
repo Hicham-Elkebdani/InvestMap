@@ -128,6 +128,9 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session,
         "document": describe(active[0]) if active and is_authorized else None,
         "documents": [describe(d) for d in active] if is_authorized else [],
         "review_history": history,
+        "managed_reels": [dict(id=r.id, title=r.title, status=r.status, admin_notes=r.admin_notes,
+                               duration_seconds=r.duration_seconds)
+                          for r in project.reels if r.status != "withdrawn" or r.admin_notes] if can_edit else [],
         "document_history": [describe(d) for d in documents if d not in active] if can_edit else [],
         "has_document": bool(active),
         "reel": {

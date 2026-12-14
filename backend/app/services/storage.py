@@ -44,7 +44,7 @@ class StorageService:
                 detail=f"La vidéo dépasse la taille maximale de {settings.MAX_VIDEO_SIZE_MB} Mo"
             )
         
-        safe_filename = f"{int(time.time())}_{filename.replace(' ', '_')}"
+        safe_filename = str(uuid.uuid4()) + (".mov" if filename.lower().endswith(".mov") else ".mp4")
         if settings.INVESTMAP_SUPABASE:
             mov = filename.lower().endswith(".mov")
             path = f"reels/{project_id}/{uuid.uuid4()}" + (".mov" if mov else ".mp4")
