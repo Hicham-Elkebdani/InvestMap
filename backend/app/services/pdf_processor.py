@@ -32,7 +32,7 @@ class PDFProcessingPipeline:
         document.extracted_text_by_page = json.dumps(pages_text, ensure_ascii=False)
 
         # Étape 2 : Extraction structurée des faits et citations
-        facts = self._extract_facts(pages_text, project.title if project else "")
+        facts = self._extract_facts(pages_text, version.title or project.title)
 
         # Étape 3 : Résumé et synthèse
         summary, detailed_desc, team_desc = self._generate_summaries(facts, pages_text)
@@ -68,21 +68,19 @@ class PDFProcessingPipeline:
             version.summary = summary
             version.detailed_description = detailed_desc
             version.team_description = team_desc
-            version.target_amount_dh = float(facts.get("target_amount_dh", {}).get("value", project.target_amount_dh or 0.0))
-            version.stage = facts.get("stage", {}).get("value", project.stage)
+            version.target_amount_dh = float(facts.get("target_amount_dh", {}).get("value", version.target_amount_dh or 0.0))
+            version.stage = facts.get("stage", {}).get("value", version.stage)
             version.extracted_facts = json.dumps(facts, ensure_ascii=False)
             version.missing_fields = json.dumps(missing_fields, ensure_ascii=False)
             version.clarification_questions = json.dumps(clarification_questions, ensure_ascii=False)
             if version.status != "published":
                 version.status = "draft"
 
-            # Mise à jour du projet
+            # La fiche publique ne change qu’à la publication.
             if facts.get("sector", {}).get("value") and facts["sector"]["value"] != "À confirmer":
-                project.sector = facts["sector"]["value"]
+                version.sector = facts["sector"]["value"]
             if facts.get("region", {}).get("value") and facts["region"]["value"] != "À confirmer":
-                project.region = facts["region"]["value"]
-            if version.target_amount_dh > 0:
-                project.target_amount_dh = version.target_amount_dh
+                version.region = facts["region"]["value"]
 
         document.processing_status = "completed"
         self.db.flush()

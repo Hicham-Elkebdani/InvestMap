@@ -14,7 +14,7 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
     summary: version?.summary || '',
     detailed_description: version?.detailed_description || '',
     team_description: version?.team_description || '',
-    target_amount_dh: version?.target_amount_dh || project.target_amount_dh || 0,
+    target_amount_dh: version?.target_amount_dh ?? project.target_amount_dh ?? 0,
     stage: version?.stage || project.stage || 'Prototype / MVP',
     sector: project.sector || '',
     region: project.region || ''

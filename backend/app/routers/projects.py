@@ -5,8 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
 from fastapi import File, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
-from app.services.versions import managed_project, working_copy
+from app.services.versions import managed_project, working_copy, listing
 from app.services.project_images import save_cover
+from app.services.storage import storage_service
 from app.services.permissions import require_active
 from sqlalchemy.orm import Session, selectinload, joinedload
 from app.config import settings
@@ -56,8 +57,8 @@ class UpdateVersionRequest(ProjectFields):
     sector: Optional[str] = None
     region: Optional[str] = None
 
-def project_to_dict(project: Project, current_user: Optional[User], db: Session) -> dict:
-    can_edit = can_manage(current_user, project)
+def project_to_dict(project: Project, current_user: Optional[User], db: Session, *, catalogue=False) -> dict:
+    can_edit = not catalogue and can_manage(current_user, project)
     current_version = next((v for v in project.versions if v.id == project.current_version_id), None) if can_edit else None
     if not current_version:
         current_version = next((v for v in project.versions if can_edit or v.status == "published"), None)
@@ -74,12 +75,16 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session)
     documents = sorted(project.documents, key=lambda d: d.created_at, reverse=True)
     active = [d for d in documents if current_version and d.version_id == current_version.id
               and d.processing_status == "completed"]
-    image = project.image_url
+    fields = listing(project, current_version) if can_edit else listing(project, None)
+    image = fields.pop("image_url")
     if image and image.startswith("project-images/covers/"):
-        if project.status == "published":
-            image = f"/api/projects/{project.id}/cover"
-        elif settings.INVESTMAP_SUPABASE and can_edit:
+        if project.status == "published" and image == project.image_url:
+            image = f"/api/projects/{project.id}/cover?v={current_version.id}"
+        elif can_edit and settings.INVESTMAP_SUPABASE:
             image = supabase.signed_url(image, "project-images", 900)
+        elif can_edit:
+            token = storage_service.generate_signed_token(image, "cover", current_user.id, 300)
+            image = f"/api/projects/{project.id}/cover?token={token}"
         else:
             image = None
     elif settings.INVESTMAP_SUPABASE and image and image.startswith("project-images/"):
@@ -87,13 +92,8 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session)
 
     return {
         "id": project.id,
-        "title": project.title,
+        **fields,
         "slug": project.slug or project.id,
-        "sector": project.sector,
-        "region": project.region,
-        "city": project.city,
-        "stage": project.stage,
-        "target_amount_dh": project.target_amount_dh,
         "image_url": image,
         "reliability_score": project.reliability_score or "98/100",
         "cri_label": project.cri_label or "Fiche Publiée & Validée CRI",
@@ -149,20 +149,12 @@ def list_projects(
     if current_user and current_user.role == "investisseur":
         query = query.options(selectinload(Project.authorizations))
 
-    # Filtrage par rôle :
-    # Les investisseurs et visiteurs publics ne voient QUE les projets publiés.
-    # Les porteurs voient les projets publiés + leurs propres projets.
-    # Les admins voient tout.
     if mine:
         if not current_user or current_user.role != "porteur":
             raise HTTPException(403, "Espace porteur requis.")
         query = query.filter(Project.owner_id == current_user.id)
     else:
-        query = query.filter(Project.status != "withdrawn")
-    if not current_user or current_user.role not in ("porteur", "admin"):
         query = query.filter(Project.status == "published")
-    elif current_user.role == "porteur":
-        query = query.filter((Project.status == "published") | (Project.owner_id == current_user.id))
 
     if region:
         query = query.filter(Project.region == region)
@@ -176,7 +168,7 @@ def list_projects(
         query = query.filter(Project.target_amount_dh <= max_amount)
 
     projects = query.order_by(Project.created_at.desc()).all()
-    return [project_to_dict(p, current_user, db) for p in projects]
+    return [project_to_dict(p, current_user, db, catalogue=not mine) for p in projects]
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_project(
@@ -214,6 +206,7 @@ def create_project(
         team_description="",
         target_amount_dh=data.target_amount_dh or 0.0,
         stage=data.stage or "Prototype / MVP",
+        title=project.title, sector=project.sector, region=project.region, city=project.city,
         status="draft"
     )
     db.add(version)
@@ -284,10 +277,7 @@ def update_project_version(
     project = managed_project(db, project_id, current_user)
     version, _ = working_copy(db, project)
     for key, value in data.model_dump(exclude_none=True).items():
-        if key in ("title", "city", "region", "sector", "stage", "target_amount_dh"):
-            setattr(project, key, value)
-        if key not in ("title", "city", "region", "sector"):
-            setattr(version, key, value)
+        setattr(version, key, value)
 
     db.commit()
     db.refresh(project)
@@ -312,7 +302,8 @@ def submit_project_for_validation(
         raise HTTPException(status_code=404, detail="Version introuvable")
 
     require_active(project)
-    project.status = "submitted"
+    if project.status != "published":
+        project.status = "submitted"
     version.status = "submitted"
 
     db.add(AuditLog(
@@ -341,15 +332,23 @@ def archive(project_id: str, db: Session = Depends(get_db), user: User = Depends
 def upload_cover(project_id: str, file: UploadFile = File(), db: Session = Depends(get_db),
                  user: User = Depends(get_current_user)):
     project = managed_project(db, project_id, user)
-    project.image_url = save_cover(file.file.read(5 * 1024 * 1024 + 1))
+    version, _ = working_copy(db, project)
+    version.image_url = save_cover(file.file.read(5 * 1024 * 1024 + 1))
     db.add(AuditLog(actor_id=user.id, action="cover_updated", entity_type="project", entity_id=project.id))
     db.commit()
     return {"ok": True}
 
 
 @router.get("/{project_id}/cover")
-def public_cover(project_id: str, db: Session = Depends(get_db)):
+def public_cover(project_id: str, token: str | None = None, db: Session = Depends(get_db)):
     project = db.get(Project, project_id)
+    if project and token and not settings.INVESTMAP_SUPABASE:
+        version = db.get(ProjectVersion, project.current_version_id)
+        if version and version.project_id == project.id and (version.image_url or "").startswith("project-images/covers/"):
+            payload = storage_service.verify_signed_token(token, version.image_url, "cover")
+            if can_manage(db.get(User, payload["uid"]), project):
+                return FileResponse(settings.STORAGE_PATH / version.image_url, media_type="image/jpeg",
+                                    headers={"Cache-Control": "private, no-store"})
     if not project or project.status != "published" or not (project.image_url or "").startswith("project-images/covers/"):
         raise HTTPException(404, "Image indisponible.")
     headers = {"Cache-Control": "no-store"}

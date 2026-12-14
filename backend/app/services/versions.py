@@ -28,6 +28,21 @@ def current_version(db, project):
     return version
 
 
+LISTING_FIELDS = ("title", "city", "region", "sector", "stage", "target_amount_dh", "image_url")
+
+
+def listing(project, version):
+    return {key: getattr(version, key) if getattr(version, key, None) is not None else getattr(project, key)
+            for key in LISTING_FIELDS}
+
+
+def publish_listing(project, version):
+    for key, value in listing(project, version).items():
+        setattr(version, key, value)
+        setattr(project, key, value)
+    project.status = version.status = "published"
+
+
 def working_copy(db, project, document_id=None):
     version = current_version(db, project)
     source = None
@@ -43,8 +58,8 @@ def working_copy(db, project, document_id=None):
     draft = ProjectVersion(
         id=str(uuid.uuid4()), project_id=project.id, version_number=version.version_number + 1,
         summary=version.summary, detailed_description=version.detailed_description,
-        team_description=version.team_description, target_amount_dh=version.target_amount_dh,
-        stage=version.stage, currency=version.currency, extracted_facts=version.extracted_facts,
+        team_description=version.team_description, **listing(project, version),
+        currency=version.currency, extracted_facts=version.extracted_facts,
         missing_fields=version.missing_fields, clarification_questions=version.clarification_questions,
         status="draft",
     )

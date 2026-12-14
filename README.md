@@ -12,7 +12,7 @@ Les fichiers PDF, les vidéos et les images des projets sont dans `documents`, `
 
 ### Migration vers un nouveau projet vide
 
-1. Appliquer une seule fois le fichier SQL de `supabase/migrations/` dans une transaction. Attribuer un mot de passe unique au rôle `investmap_api` hors du dépôt.
+1. Appliquer une fois chaque fichier SQL de `supabase/migrations/` dans l’ordre des noms. Attribuer un mot de passe unique au rôle `investmap_api` hors du dépôt.
 2. Configurer le fichier local à partir de `.env.example`, avec le pooler de session du projet sur le port 5432 et les clés serveur. Ne jamais publier ce fichier. Le certificat Supabase pour PostgreSQL est dans `supabase/prod-ca-2021.crt`.
 3. Lancer `.\.venv\Scripts\python.exe -B backend\migrate_supabase.py` uniquement pour une nouvelle destination. Le script contrôle les empreintes des fichiers, refuse une base déjà peuplée et compare les lignes dans une transaction. Il ne crée aucune identité Auth.
 

@@ -12,7 +12,7 @@ export default function ProjectActions({ project, refresh }) {
     try {
       await accountRequest('/projects/' + project.id + (file ? '/cover' : '/archive'), 'POST', file ? data : undefined);
       await refresh();
-      setMessage(file ? 'Image enregistrée.' : 'Projet archivé.');
+      setMessage(file ? 'Image enregistrée dans la version à soumettre.' : 'Projet archivé.');
     } catch (err) { setMessage(err.message); }
     finally { setBusy(false); }
   }

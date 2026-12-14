@@ -691,17 +691,22 @@ export default function App() {
                   </div>
 
                   <span className={`text-xs px-2.5 py-1 rounded-full font-bold border ${
-                    proj.status === 'published' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' :
-                    proj.status === 'submitted' ? 'bg-blue-50 text-blue-800 border-blue-200' :
-                    proj.status === 'changes_requested' ? 'bg-amber-50 text-amber-800 border-amber-200' :
+                    version?.status === 'published' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' :
+                    version?.status === 'submitted' ? 'bg-blue-50 text-blue-800 border-blue-200' :
+                    version?.status === 'changes_requested' ? 'bg-amber-50 text-amber-800 border-amber-200' :
                     'bg-slate-100 text-slate-700 border-slate-200'
                   }`}>
-                    {proj.status === 'published' ? 'Publié' :
-                     proj.status === 'submitted' ? 'Soumis à validation' :
-                     proj.status === 'changes_requested' ? 'Corrections demandées' : 'Brouillon'}
+                    {version?.status === 'published' ? 'Publié' :
+                     version?.status === 'submitted' ? 'Soumis à validation' :
+                     version?.status === 'changes_requested' ? 'Corrections demandées' : 'Brouillon'}
                   </span>
                 </div>
 
+                {proj.status === 'published' && version?.status !== 'published' && (
+                  <p className="rounded-xl bg-emerald-50 text-emerald-900 px-4 py-3 text-xs">
+                    Version {version?.version_number} en préparation. La dernière version approuvée reste publique.
+                  </p>
+                )}
                 <ProjectActions project={proj} refresh={refreshPortfolio} />
                 <ProjectDocuments project={proj} refresh={refreshPortfolio} onEdit={project => {
                   setSelectedProject(project);
@@ -768,7 +773,10 @@ export default function App() {
     try {
       await api.reviewAdminProject(projId, decision, notes);
       await loadAdminData();
-      await loadProjects();
+      const catalogue = await api.getProjects();
+      setAllProjects(catalogue);
+      setTotalProjects(catalogue.length);
+      await Promise.all([loadProjects(), loadReels()]);
       alert(`Décision enregistrée avec succès (${decision === 'approve' ? 'Validé & Publié' : 'Corrections demandées'}).`);
     } catch (e) {
       alert(e.message);
@@ -937,7 +945,7 @@ export default function App() {
             <span className="chat-header-copy"><strong>Assistant InvestMap</strong><small>Réponses sur les projets et leurs dossiers</small></span>
             <button className="chat-close" onClick={() => setChatOpen(false)} aria-label="Fermer l’assistant"><X size={18} /></button>
           </div>
-          {selectedProject ? <AssistantChat key={selectedProject.id} project={selectedProject} currentUser={currentUser} /> : <div className="chat-project-picker"><strong>Choisissez un projet</strong><p>Sélectionnez le dossier sur lequel vous souhaitez poser une question.</p><div>{projects.map(project => <button key={project.id} onClick={() => handleSelectProject(project)}><span>{project.title}</span><ArrowRight size={16} aria-hidden="true" /></button>)}</div></div>}
+          {selectedProject ? <AssistantChat key={selectedProject.current_version?.id || selectedProject.id} project={selectedProject} currentUser={currentUser} /> : <div className="chat-project-picker"><strong>Choisissez un projet</strong><p>Sélectionnez le dossier sur lequel vous souhaitez poser une question.</p><div>{projects.map(project => <button key={project.id} onClick={() => handleSelectProject(project)}><span>{project.title}</span><ArrowRight size={16} aria-hidden="true" /></button>)}</div></div>}
         </div>}
         <button className="chat-trigger" onClick={() => setChatOpen(open => !open)} aria-label={chatOpen ? 'Fermer l’assistant' : 'Ouvrir l’assistant'} aria-expanded={chatOpen} aria-controls={chatOpen ? 'investmap-chat' : undefined}>{chatOpen ? <X size={24} /> : <Bot size={26} />}</button>
       </div>

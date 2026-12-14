@@ -46,9 +46,10 @@ class AIAssistantService:
         if not version:
             raise HTTPException(status_code=404, detail="Aucune version publiée avec documents disponibles pour ce projet.")
 
+        title = version.title or project.title
         if re.fullmatch(r"(?:hi|hello|hey|bonjour|bonsoir|salut|salam|coucou|cc)[\s!?.]*", question.casefold()):
             return {
-                "answer": f"Bonjour ! Posez-moi une question sur le dossier de {project.title}, par exemple son financement, sa solution ou son équipe.",
+                "answer": f"Bonjour ! Posez-moi une question sur le dossier de {title}, par exemple son financement, sa solution ou son équipe.",
                 "citations": [],
                 "is_found_in_dossier": None,
                 "confidence": None,
@@ -64,7 +65,7 @@ class AIAssistantService:
             if not passages:
                 return missing_response(mode)
             if live:
-                return self._call_groq(question, passages, project.title)
+                return self._call_groq(question, passages, title)
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, json.JSONDecodeError):
             raise HTTPException(status_code=503, detail="Le service IA est temporairement indisponible. Réessayez dans quelques instants.")
 

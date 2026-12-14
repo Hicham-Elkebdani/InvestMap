@@ -48,3 +48,9 @@ def init_db():
             connection.exec_driver_sql("SELECT auth_id FROM investmap.users LIMIT 0")
     else:
         Base.metadata.create_all(bind=engine)
+        if engine.dialect.name == "sqlite":
+            with engine.begin() as conn:
+                columns = {col[1] for col in conn.exec_driver_sql("PRAGMA table_info(project_versions)")}
+                for field in ("title", "city", "sector", "region", "image_url"):
+                    if field not in columns:
+                        conn.exec_driver_sql(f"ALTER TABLE project_versions ADD COLUMN {field} VARCHAR")

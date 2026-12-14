@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, selectinload, defer
 from app.models.user import Verification
 from app.routers.profile import verification_info
 from app.database import get_db
-from app.services.permissions import require_active
+from app.services.versions import publish_listing, managed_project, current_version
 from app.models.user import User
 from app.models.project import Project
 from app.models.version import ProjectVersion
@@ -47,7 +47,9 @@ def get_pending_projects(
 ):
     projects = (
         db.query(Project)
-        .filter(Project.status.in_(["submitted", "changes_requested"]))
+        .join(ProjectVersion, Project.current_version_id == ProjectVersion.id)
+        .filter(Project.status != "withdrawn", ProjectVersion.project_id == Project.id,
+                ProjectVersion.status == "submitted")
         .order_by(Project.updated_at.desc())
         .all()
     )
@@ -60,21 +62,15 @@ def review_project(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin)
 ):
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Projet introuvable")
-
-    require_active(project)
-    version = db.query(ProjectVersion).filter(ProjectVersion.id == project.current_version_id).first()
-    if not version:
-        raise HTTPException(status_code=404, detail="Version introuvable")
+    project = managed_project(db, project_id, admin)
+    version = current_version(db, project)
 
     if data.decision == "approve":
-        project.status = "published"
-        version.status = "published"
+        publish_listing(project, version)
         version.admin_notes = None
     elif data.decision == "request_changes":
-        project.status = "changes_requested"
+        if project.status != "published":
+            project.status = "changes_requested"
         version.status = "changes_requested"
         version.admin_notes = data.admin_notes or "Corrections nécessaires demandées par l'administrateur."
     else:

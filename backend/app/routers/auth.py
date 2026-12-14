@@ -197,6 +197,8 @@ def create_profile(request: RegisterRequest, db: Session, auth_id=None):
             id=v_id,
             project_id=p_id,
             version_number=1,
+            title=new_project.title, city=new_project.city, sector=new_project.sector, region=new_project.region,
+            stage=new_project.stage, target_amount_dh=new_project.target_amount_dh,
             summary=f"Projet {request.project_title} en cours de constitution.",
             status="draft"
         ))
