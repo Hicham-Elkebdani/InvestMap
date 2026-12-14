@@ -12,7 +12,7 @@ import ProjectAnalytics from './components/ProjectAnalytics';
 import { projectImage, projectImageFallback } from './projectImages';
 import ContactModal from './components/ContactModal';
 import FactReviewModal from './components/FactReviewModal';
-import { api, getStoredToken, setStoredToken } from './api';
+import { api, getStoredToken } from './api';
 import { 
   Compass, 
   Film, 
@@ -60,6 +60,27 @@ export default function App() {
   const [uploadingReelProjId, setUploadingReelProjId] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
 
+  const [resetCode, setResetCode] = useState('');
+  useEffect(() => {
+    const query = new URLSearchParams(location.search);
+    const hash = new URLSearchParams(location.hash.slice(1));
+    if (query.has('code') || hash.has('error') || hash.has('access_token')) {
+      history.replaceState(null, '', location.pathname);
+      setResetCode(query.get('code') || '');
+      handleOpenAuth(query.has('code') ? 'reset' : hash.has('error') ? 'expired' : 'confirmed');
+    }
+    const clear = () => location.reload();
+    const sync = e => {
+      if (e.key === 'investmap_token' && (!e.newValue || !e.oldValue)) clear();
+    };
+    window.addEventListener('session-ended', clear);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener('session-ended', clear);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+
   // Restore an existing session; guests can open the login form explicitly.
   useEffect(() => {
     const token = getStoredToken();
@@ -68,9 +89,7 @@ export default function App() {
         .then(user => {
           setCurrentUser(user);
         })
-        .catch(() => {
-          setStoredToken(null);
-        });
+        .catch(err => console.warn(err.message));
     }
     loadProjects();
     loadReels();
@@ -122,11 +141,13 @@ export default function App() {
     }
   };
 
-  const handleLogout = () => {
-    api.logout();
-    setCurrentUser(null);
-    setChatOpen(false);
-    setCurrentView('home');
+  const handleLogout = async () => {
+    try {
+      await api.logout();
+      location.reload();
+    } catch (err) {
+      alert(err.message);
+    }
   };
 
   const handleSelectProject = async (projOrId) => {
@@ -962,6 +983,7 @@ export default function App() {
       <AuthModal
         isOpen={authModalOpen}
         initialMode={authModalMode}
+        resetCode={resetCode}
         onClose={() => setAuthModalOpen(false)}
         onAuthSuccess={handleAuthSuccess}
       />
