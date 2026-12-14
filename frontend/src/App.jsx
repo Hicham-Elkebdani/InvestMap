@@ -13,13 +13,16 @@ import HomePage from './components/HomePage';
 import ProjectAnalytics from './components/ProjectAnalytics';
 import { projectImage, projectImageFallback } from './projectImages';
 import ContactModal from './components/ContactModal';
+import ProjectDocuments from './components/ProjectDocuments';
+import ReelModeration, { ReelDecision } from './components/ReelModeration';
+import ProjectReview, { ReviewHistory } from './components/ProjectReview';
+import ProjectActions from './components/ProjectActions';
 import FactReviewModal from './components/FactReviewModal';
 import { api, downloadProof, getStoredToken } from './api';
 import { 
   Compass, 
   Film, 
   PlusCircle, 
-  FileUp, 
   CheckCircle2, 
   Clock, 
   AlertCircle, 
@@ -32,7 +35,6 @@ import {
   ShieldCheck, 
   Bot, 
   Sparkles,
-  Download,
   Mail,
   FileText,
   ExternalLink,
@@ -428,43 +430,7 @@ export default function App() {
               <RequestAccess project={selectedProject} user={currentUser} onRefresh={handleSelectProject}
                 onProfile={() => currentUser ? setCurrentView('profile') : handleOpenAuth('login')} />
             )}
-            {/* Certified Document */}
-            {selectedProject.document && (
-              <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center justify-center font-black text-xs">
-                    PDF
-                  </div>
-                  <div>
-                    <h5 className="font-bold text-xs sm:text-sm text-slate-900">{selectedProject.document.file_name}</h5>
-                    <p className="text-[11px] text-slate-500">
-                      {selectedProject.document.page_count} pages analysées avec références aux sources
-                    </p>
-                  </div>
-                </div>
-
-                {selectedProject.is_authorized ? (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        window.location.assign(await api.documentLink(selectedProject.document.id));
-                      } catch (error) {
-                        alert(error.message);
-                      }
-                    }}
-                    className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition flex items-center gap-1.5 shrink-0"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Télécharger</span>
-                  </button>
-                ) : (
-                  <span className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1 rounded-lg font-bold shrink-0">
-                    Accès Deal Room requis
-                  </span>
-                )}
-              </div>
-            )}
+            <ProjectDocuments project={selectedProject} />
           </div>
 
           <div className="lg:col-span-4 sticky top-24 assistant-intro">
@@ -490,18 +456,27 @@ export default function App() {
   // ==========================================
   // VUE 4 : TABLEAU DE BORD PORTEUR
   // ==========================================
+  const [owned, setOwned] = useState([]);
+  async function refreshPortfolio() {
+    const [mine, catalogue] = await Promise.all([api.getProjects({ mine: true }), api.getProjects()]);
+    setOwned(mine);
+    setAllProjects(catalogue);
+    setTotalProjects(catalogue.length);
+    await Promise.all([loadProjects(), loadReels()]);
+  }
+
   const [porteurRequests, setPorteurRequests] = useState([]);
   const [newProjectTitle, setNewProjectTitle] = useState('');
   const [newProjectRegion, setNewProjectRegion] = useState('Fès-Meknès');
   const [newProjectSector, setNewProjectSector] = useState('AgriTech');
   const [isCreatingProj, setIsCreatingProj] = useState(false);
-  const [uploadingDocProjId, setUploadingDocProjId] = useState(null);
 
   useEffect(() => {
     if (currentUser?.role === 'porteur') {
+      api.getProjects({ mine: true }).then(setOwned).catch(err => alert(err.message));
       api.getMyContactRequests().then(setPorteurRequests).catch(() => {});
     }
-  }, [currentUser?.role]);
+  }, [currentUser?.id, currentView]);
 
   const handleCreateNewProject = async (e) => {
     e.preventDefault();
@@ -515,30 +490,13 @@ export default function App() {
         target_amount_dh: 500000.0
       });
       setNewProjectTitle('');
-      loadProjects();
-      api.getProjects({}).then(data => { setAllProjects(data); setTotalProjects(data.length); }).catch(() => {});
+      await refreshPortfolio();
       setSelectedProject(created);
       alert(`Projet '${created.title}' créé ! Vous pouvez maintenant y déposer votre Pitch Deck PDF.`);
     } catch (err) {
       alert(err.message);
     } finally {
       setIsCreatingProj(false);
-    }
-  };
-
-  const handleFileUpload = async (projectId, file) => {
-    if (!file) return;
-    setUploadingDocProjId(projectId);
-    try {
-      await api.uploadDocument(projectId, file);
-      await loadProjects();
-      const updated = await api.getProject(projectId);
-      setSelectedProject(updated);
-      setFactReviewModalOpen(true);
-    } catch (err) {
-      alert("Erreur lors de l'analyse du document : " + err.message);
-    } finally {
-      setUploadingDocProjId(null);
     }
   };
 
@@ -569,6 +527,7 @@ export default function App() {
       form.append('file', file);
       const reel = await api.uploadReel(form);
       await api.submitReel(reel.id);
+      await refreshPortfolio();
       alert('Pitch vidéo envoyé pour validation. Il apparaîtra après publication par un administrateur.');
     } catch (err) {
       alert(`Impossible de déposer la vidéo : ${err.message}`);
@@ -718,10 +677,13 @@ export default function App() {
             Mes Projets Déposés
           </h3>
 
-          {projects.filter(p => p.owner_id === currentUser.id).map((proj) => {
+          {owned.map((proj) => {
+            if (proj.status === 'withdrawn') return (
+              <div key={proj.id} className="rounded-2xl border border-slate-200 px-6 py-4 text-sm text-slate-600">
+                <strong>{proj.title}</strong> · Archivé
+              </div>
+            );
             const version = proj.current_version;
-            const hasDoc = !!proj.document;
-            const isProcessing = uploadingDocProjId === proj.id;
 
             return (
               <div key={proj.id} className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-4">
@@ -732,56 +694,36 @@ export default function App() {
                   </div>
 
                   <span className={`text-xs px-2.5 py-1 rounded-full font-bold border ${
-                    proj.status === 'published' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' :
-                    proj.status === 'submitted' ? 'bg-blue-50 text-blue-800 border-blue-200' :
-                    proj.status === 'changes_requested' ? 'bg-amber-50 text-amber-800 border-amber-200' :
+                    version?.status === 'published' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' :
+                    version?.status === 'submitted' ? 'bg-blue-50 text-blue-800 border-blue-200' :
+                    version?.status === 'changes_requested' ? 'bg-amber-50 text-amber-800 border-amber-200' :
                     'bg-slate-100 text-slate-700 border-slate-200'
                   }`}>
-                    {proj.status === 'published' ? 'Publié' :
-                     proj.status === 'submitted' ? 'Soumis à validation' :
-                     proj.status === 'changes_requested' ? 'Corrections demandées' : 'Brouillon'}
+                    {version?.status === 'published' ? 'Publié' :
+                     version?.status === 'submitted' ? 'Soumis à validation' :
+                     version?.status === 'changes_requested' ? 'Corrections demandées' : 'Brouillon'}
                   </span>
                 </div>
 
-                <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <span className="text-xs font-bold text-slate-700 block">Dossier Business Plan / Pitch Deck</span>
-                    <span className="text-[11px] text-slate-500">
-                      {hasDoc ? `${proj.document.file_name} (${proj.document.page_count} pages extraites)` : 'Aucun document PDF associé'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <label className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
-                      <FileUp className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>{isProcessing ? 'Traitement en cours...' : hasDoc ? 'Remplacer PDF' : 'Déposer PDF'}</span>
-                      <input
-                        type="file"
-                        accept=".pdf"
-                        disabled={isProcessing}
-                        onChange={(e) => handleFileUpload(proj.id, e.target.files?.[0])}
-                        className="hidden"
-                      />
-                    </label>
-
-                    {hasDoc && (
-                      <button
-                        onClick={() => {
-                          setSelectedProject(proj);
-                          setFactReviewModalOpen(true);
-                        }}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-xl transition cursor-pointer"
-                      >
-                        Revoir la fiche IA
-                      </button>
-                    )}
-                  </div>
-                </div>
+                {proj.status === 'published' && version?.status !== 'published' && (
+                  <p className="rounded-xl bg-emerald-50 text-emerald-900 px-4 py-3 text-xs">
+                    Version {version?.version_number} en préparation. La dernière version approuvée reste publique.
+                  </p>
+                )}
+                <ReviewHistory project={proj} />
+                <ProjectActions project={proj} refresh={refreshPortfolio} />
+                <ProjectDocuments project={proj} refresh={version?.status === 'submitted' ? null : refreshPortfolio} onEdit={project => {
+                  setSelectedProject(project);
+                  setFactReviewModalOpen(true);
+                }} />
 
                 <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div><span className="text-xs font-bold text-slate-700 block">Pitch vidéo</span><span className="text-[11px] text-slate-500">MP4 vertical 9:16 · 60 secondes max · 50 Mo max</span></div>
-                  <label className="bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer"><Film className="w-3.5 h-3.5" /><span>{uploadingReelProjId === proj.id ? 'Envoi en cours...' : 'Déposer une vidéo'}</span><input type="file" accept="video/mp4,.mp4,.mov" disabled={uploadingReelProjId === proj.id} onChange={event => handleVideoUpload(proj.id, event.target.files?.[0])} className="hidden" /></label>
+                  <label className="bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer"><Film className="w-3.5 h-3.5" /><span>{uploadingReelProjId === proj.id ? 'Envoi en cours...' : 'Déposer une vidéo'}</span><input type="file" accept="video/mp4,.mp4,.mov" disabled={uploadingReelProjId === proj.id} onChange={event => { handleVideoUpload(proj.id, event.target.files?.[0]); event.target.value = ''; }} className="hidden" /></label>
                 </div>
+
+                {proj.managed_reels.map(reel => <ReelDecision key={reel.id + reel.status}
+                  reel={reel} refresh={refreshPortfolio} />)}
 
                 {version?.admin_notes && (
                   <div className="bg-amber-50 border border-amber-200 p-3 rounded-xl text-xs text-amber-900">
@@ -798,7 +740,7 @@ export default function App() {
         <FactReviewModal
           project={selectedProject}
           onClose={() => setFactReviewModalOpen(false)}
-          onRefresh={() => loadProjects()}
+          onRefresh={refreshPortfolio}
         />
       )}
     </div>
@@ -816,7 +758,7 @@ export default function App() {
     if (currentUser?.role === 'admin') {
       loadAdminData();
     }
-  }, [currentUser?.role]);
+  }, [currentUser?.role, currentView]);
 
   const loadAdminData = async () => {
     try {
@@ -833,16 +775,12 @@ export default function App() {
     }
   };
 
-  const handleReviewProject = async (projId, decision) => {
-    const notes = decision === 'request_changes' ? prompt("Précisez les corrections demandées :") : null;
-    try {
-      await api.reviewAdminProject(projId, decision, notes);
-      await loadAdminData();
-      await loadProjects();
-      alert(`Décision enregistrée avec succès (${decision === 'approve' ? 'Validé & Publié' : 'Corrections demandées'}).`);
-    } catch (e) {
-      alert(e.message);
-    }
+  const refreshAfterReview = async () => {
+    await loadAdminData();
+    const catalogue = await api.getProjects();
+    setAllProjects(catalogue);
+    setTotalProjects(catalogue.length);
+    await Promise.all([loadProjects(), loadReels()]);
   };
 
   const handleValidateInvestor = async (investor, status) => {
@@ -878,33 +816,13 @@ export default function App() {
           <p className="text-xs text-slate-400 italic">Aucun projet en attente d'examen pour le moment.</p>
         ) : (
           <div className="space-y-4">
-            {pendingProjects.map((p) => (
-              <div key={p.id} className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h4 className="font-bold text-slate-900 text-sm">{p.title}</h4>
-                  <p className="text-xs text-slate-500 mb-1">{p.region} • {p.sector} • {formatDirhams(p.target_amount_dh)}</p>
-                  <p className="text-xs text-slate-700 max-w-xl line-clamp-2">{p.current_version?.summary}</p>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={() => handleReviewProject(p.id, 'approve')}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition cursor-pointer"
-                  >
-                    Valider & Publier
-                  </button>
-                  <button
-                    onClick={() => handleReviewProject(p.id, 'request_changes')}
-                    className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition cursor-pointer"
-                  >
-                    Demander correction
-                  </button>
-                </div>
-              </div>
-            ))}
+            {pendingProjects.map(p => <ProjectReview key={p.review_history[0]?.id || p.id}
+              project={p} refresh={refreshAfterReview} />)}
           </div>
         )}
       </div>
+
+      <ReelModeration reels={pendingReels} refresh={refreshAfterReview} />
 
       <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-4">
         <ManageAccess />
@@ -1007,7 +925,7 @@ export default function App() {
             <span className="chat-header-copy"><strong>Assistant InvestMap</strong><small>Réponses sur les projets et leurs dossiers</small></span>
             <button className="chat-close" onClick={() => setChatOpen(false)} aria-label="Fermer l’assistant"><X size={18} /></button>
           </div>
-          {selectedProject ? <AssistantChat key={selectedProject.id} project={selectedProject} currentUser={currentUser} /> : <div className="chat-project-picker"><strong>Choisissez un projet</strong><p>Sélectionnez le dossier sur lequel vous souhaitez poser une question.</p><div>{projects.map(project => <button key={project.id} onClick={() => handleSelectProject(project)}><span>{project.title}</span><ArrowRight size={16} aria-hidden="true" /></button>)}</div></div>}
+          {selectedProject ? <AssistantChat key={selectedProject.current_version?.id || selectedProject.id} project={selectedProject} currentUser={currentUser} /> : <div className="chat-project-picker"><strong>Choisissez un projet</strong><p>Sélectionnez le dossier sur lequel vous souhaitez poser une question.</p><div>{projects.map(project => <button key={project.id} onClick={() => handleSelectProject(project)}><span>{project.title}</span><ArrowRight size={16} aria-hidden="true" /></button>)}</div></div>}
         </div>}
         <button className="chat-trigger" onClick={() => setChatOpen(open => !open)} aria-label={chatOpen ? 'Fermer l’assistant' : 'Ouvrir l’assistant'} aria-expanded={chatOpen} aria-controls={chatOpen ? 'investmap-chat' : undefined}>{chatOpen ? <X size={24} /> : <Bot size={26} />}</button>
       </div>

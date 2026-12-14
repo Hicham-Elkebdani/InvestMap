@@ -41,20 +41,14 @@ def test_reels_feed_filters_by_region_and_sector():
 def test_unpublished_project_reel_is_hidden():
     # Si un projet n'est pas publié, son Reel ne doit pas apparaître dans le feed public
     token_admin = get_auth_token("admin@investmap.ma")
-    # Retirer le projet SmartDrop
-    client.post(
-        "/api/admin/projects/proj-smartdrop-fes-001/review",
-        json={"decision": "request_changes", "admin_notes": "Correction temporaire"},
-        headers={"Authorization": f"Bearer {token_admin}"}
-    )
-
-    res_feed = client.get("/api/reels/feed")
-    titles = [r["project_title"] for r in res_feed.json()]
-    assert not any("SmartDrop" in t for t in titles)
-
-    # Rétablir le projet SmartDrop en publié pour les autres tests
-    client.post(
-        "/api/admin/projects/proj-smartdrop-fes-001/review",
-        json={"decision": "approve"},
-        headers={"Authorization": f"Bearer {token_admin}"}
-    )
+    # Une demande de correction ne retire plus une version déjà publiée.
+    try:
+        client.post(
+            "/api/projects/proj-smartdrop-fes-001/archive",
+            headers={"Authorization": f"Bearer {token_admin}"}
+        ).raise_for_status()
+        res_feed = client.get("/api/reels/feed")
+        titles = [r["project_title"] for r in res_feed.json()]
+        assert not any("SmartDrop" in t for t in titles)
+    finally:
+        seed_database(force_reset=True)

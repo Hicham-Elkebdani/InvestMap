@@ -2,7 +2,13 @@ import json
 import uuid
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
+from fastapi import File, UploadFile
+from fastapi.responses import FileResponse, RedirectResponse
+from app.services.versions import (managed_project, working_copy, listing, current_version as get_version,
+                                   record_transition, transitions)
+from app.services.project_images import save_cover
+from app.services.storage import storage_service
 from sqlalchemy.orm import Session, selectinload, joinedload
 from app.config import settings
 from app.services import supabase
@@ -20,25 +26,39 @@ from app.routers.auth import get_current_user, get_optional_current_user
 
 router = APIRouter(prefix="/projects", tags=["Projets"])
 
-class CreateProjectRequest(BaseModel):
+class ProjectFields(BaseModel):
+    @field_validator("title", "sector", "region", "stage", "city", check_fields=False)
+    @classmethod
+    def clean_text(cls, value, info):
+        if value is None:
+            return None
+        value = value.strip()
+        if (not value and info.field_name != "city") or len(value) > 180:
+            raise ValueError("Champ vide ou trop long.")
+        return value
+
+
+class CreateProjectRequest(ProjectFields):
     title: str
     sector: str
     region: str
     city: Optional[str] = None
     stage: Optional[str] = "Prototype / MVP"
-    target_amount_dh: Optional[float] = 0.0
+    target_amount_dh: float = Field(0, ge=0, allow_inf_nan=False)
 
-class UpdateVersionRequest(BaseModel):
+class UpdateVersionRequest(ProjectFields):
+    title: Optional[str] = None
+    city: Optional[str] = None
     summary: Optional[str] = None
     detailed_description: Optional[str] = None
     team_description: Optional[str] = None
-    target_amount_dh: Optional[float] = None
+    target_amount_dh: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
     stage: Optional[str] = None
     sector: Optional[str] = None
     region: Optional[str] = None
 
-def project_to_dict(project: Project, current_user: Optional[User], db: Session) -> dict:
-    can_edit = can_manage(current_user, project)
+def project_to_dict(project: Project, current_user: Optional[User], db: Session, *, catalogue=False) -> dict:
+    can_edit = not catalogue and can_manage(current_user, project)
     current_version = next((v for v in project.versions if v.id == project.current_version_id), None) if can_edit else None
     if not current_version:
         current_version = next((v for v in project.versions if can_edit or v.status == "published"), None)
@@ -47,21 +67,41 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session)
     if current_user and current_user.role == "investisseur":
         access = next((a.status for a in project.authorizations if a.investor_id == current_user.id), None)
     is_authorized = can_edit or investor_access(current_user, project, access)
-    doc = max((d for d in project.documents if current_version and d.version_id == current_version.id),
-              key=lambda d: d.created_at, default=None)
-    image = project.image_url
-    if settings.INVESTMAP_SUPABASE and image and image.startswith("project-images/"):
+    history = []
+    if can_edit:
+        for event in transitions(db, project):
+            details = json.loads(event.details_json or "{}")
+            history.append(dict(id=event.id, action=event.action, actor_id=event.actor_id,
+                                created_at=event.created_at, version_number=details.get("version_number"),
+                                notes=details.get("admin_notes")))
+
+    def describe(doc):
+        return dict(id=doc.id, file_name=doc.file_name, file_size_bytes=doc.file_size_bytes,
+                    processing_status=doc.processing_status, page_count=doc.page_count,
+                    version_id=doc.version_id, created_at=doc.created_at)
+
+    documents = sorted(project.documents, key=lambda d: d.created_at, reverse=True)
+    active = [d for d in documents if current_version and d.version_id == current_version.id
+              and d.processing_status == "completed"]
+    fields = listing(project, current_version) if can_edit else listing(project, None)
+    image = fields.pop("image_url")
+    if image and image.startswith("project-images/covers/"):
+        if project.status == "published" and image == project.image_url:
+            image = f"/api/projects/{project.id}/cover?v={current_version.id}"
+        elif can_edit and settings.INVESTMAP_SUPABASE:
+            image = supabase.signed_url(image, "project-images", 900)
+        elif can_edit:
+            token = storage_service.generate_signed_token(image, "cover", current_user.id, 300)
+            image = f"/api/projects/{project.id}/cover?token={token}"
+        else:
+            image = None
+    elif settings.INVESTMAP_SUPABASE and image and image.startswith("project-images/"):
         image = supabase.signed_url(image, "project-images", 900) if is_authorized else None
 
     return {
         "id": project.id,
-        "title": project.title,
+        **fields,
         "slug": project.slug or project.id,
-        "sector": project.sector,
-        "region": project.region,
-        "city": project.city,
-        "stage": project.stage,
-        "target_amount_dh": project.target_amount_dh,
         "image_url": image,
         "reliability_score": project.reliability_score or "98/100",
         "cri_label": project.cri_label or "Fiche Publiée & Validée CRI",
@@ -85,14 +125,14 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session)
             "missing_fields": json.loads(current_version.missing_fields or "[]") if can_edit else [],
             "clarification_questions": json.loads(current_version.clarification_questions or "[]") if can_edit else []
         } if current_version else None,
-        "document": {
-            "id": doc.id,
-            "file_name": doc.file_name,
-            "file_size_bytes": doc.file_size_bytes,
-            "processing_status": doc.processing_status,
-            "page_count": doc.page_count
-        } if doc and is_authorized else None,
-        "has_document": bool(doc),
+        "document": describe(active[0]) if active and is_authorized else None,
+        "documents": [describe(d) for d in active] if is_authorized else [],
+        "review_history": history,
+        "managed_reels": [dict(id=r.id, title=r.title, status=r.status, admin_notes=r.admin_notes,
+                               duration_seconds=r.duration_seconds)
+                          for r in project.reels if r.status != "withdrawn" or r.admin_notes] if can_edit else [],
+        "document_history": [describe(d) for d in documents if d not in active] if can_edit else [],
+        "has_document": bool(active),
         "reel": {
             "id": published_reel.id,
             "title": published_reel.title,
@@ -104,6 +144,7 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session)
 
 @router.get("")
 def list_projects(
+    mine: bool = False,
     region: Optional[str] = Query(None),
     sector: Optional[str] = Query(None),
     stage: Optional[str] = Query(None),
@@ -120,14 +161,12 @@ def list_projects(
     if current_user and current_user.role == "investisseur":
         query = query.options(selectinload(Project.authorizations))
 
-    # Filtrage par rôle :
-    # Les investisseurs et visiteurs publics ne voient QUE les projets publiés.
-    # Les porteurs voient les projets publiés + leurs propres projets.
-    # Les admins voient tout.
-    if not current_user or current_user.role not in ("porteur", "admin"):
+    if mine:
+        if not current_user or current_user.role != "porteur":
+            raise HTTPException(403, "Espace porteur requis.")
+        query = query.filter(Project.owner_id == current_user.id)
+    else:
         query = query.filter(Project.status == "published")
-    elif current_user.role == "porteur":
-        query = query.filter((Project.status == "published") | (Project.owner_id == current_user.id))
 
     if region:
         query = query.filter(Project.region == region)
@@ -141,7 +180,7 @@ def list_projects(
         query = query.filter(Project.target_amount_dh <= max_amount)
 
     projects = query.order_by(Project.created_at.desc()).all()
-    return [project_to_dict(p, current_user, db) for p in projects]
+    return [project_to_dict(p, current_user, db, catalogue=not mine) for p in projects]
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_project(
@@ -179,6 +218,7 @@ def create_project(
         team_description="",
         target_amount_dh=data.target_amount_dh or 0.0,
         stage=data.stage or "Prototype / MVP",
+        title=project.title, sector=project.sector, region=project.region, city=project.city,
         status="draft"
     )
     db.add(version)
@@ -246,55 +286,17 @@ def update_project_version(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Projet introuvable")
-
-    if not can_manage(current_user, project):
-        raise HTTPException(status_code=403, detail="Action non autorisée sur ce projet")
-
-    version = db.query(ProjectVersion).filter(ProjectVersion.id == project.current_version_id,
-                                             ProjectVersion.project_id == project.id).first()
-    if not version:
-        raise HTTPException(status_code=404, detail="Version introuvable")
-
-    if version.status == "published":
-        # Créer un nouveau brouillon si modification après publication (Critère 6)
-        new_version_num = version.version_number + 1
-        new_version = ProjectVersion(
-            id=str(uuid.uuid4()),
-            project_id=project.id,
-            version_number=new_version_num,
-            summary=data.summary or version.summary,
-            detailed_description=data.detailed_description or version.detailed_description,
-            team_description=data.team_description or version.team_description,
-            target_amount_dh=data.target_amount_dh if data.target_amount_dh is not None else version.target_amount_dh,
-            stage=data.stage or version.stage,
-            extracted_facts=version.extracted_facts,
-            missing_fields=version.missing_fields,
-            clarification_questions=version.clarification_questions,
-            status="draft"
-        )
-        db.add(new_version)
-        project.current_version_id = new_version.id
-        version = new_version
-    else:
-        if data.summary is not None:
-            version.summary = data.summary
-        if data.detailed_description is not None:
-            version.detailed_description = data.detailed_description
-        if data.team_description is not None:
-            version.team_description = data.team_description
-        if data.target_amount_dh is not None:
-            version.target_amount_dh = data.target_amount_dh
-            project.target_amount_dh = data.target_amount_dh
-        if data.stage is not None:
-            version.stage = data.stage
-            project.stage = data.stage
-        if data.sector is not None:
-            project.sector = data.sector
-        if data.region is not None:
-            project.region = data.region
+    project = managed_project(db, project_id, current_user)
+    previous = get_version(db, project)
+    changes = data.model_dump(exclude_none=True)
+    fields = listing(project, previous)
+    if previous.status == "changes_requested" and not any(
+        value != fields.get(key, getattr(previous, key)) for key, value in changes.items()
+    ):
+        raise HTTPException(409, "Corrigez la fiche avant de la soumettre à nouveau.")
+    version, _ = working_copy(db, project, current_user)
+    for key, value in changes.items():
+        setattr(version, key, value)
 
     db.commit()
     db.refresh(project)
@@ -306,29 +308,55 @@ def submit_project_for_validation(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Projet introuvable")
-
-    if not can_manage(current_user, project):
-        raise HTTPException(status_code=403, detail="Seul le porteur peut soumettre le projet.")
-
-    version = db.query(ProjectVersion).filter(ProjectVersion.id == project.current_version_id,
-                                             ProjectVersion.project_id == project.id).first()
-    if not version:
-        raise HTTPException(status_code=404, detail="Version introuvable")
-
-    project.status = "submitted"
+    project = managed_project(db, project_id, current_user)
+    version = get_version(db, project)
+    if version.status != "draft":
+        raise HTTPException(409, "Seul un brouillon corrigé peut être soumis.")
+    if project.status != "published":
+        project.status = "submitted"
     version.status = "submitted"
-
-    db.add(AuditLog(
-        actor_id=current_user.id,
-        action="project_submitted",
-        entity_type="project",
-        entity_id=project.id,
-        details_json=json.dumps({"version_number": version.version_number})
-    ))
+    version.admin_notes = None
+    record_transition(db, project, version, current_user, "project_submitted", "draft")
 
     db.commit()
     db.refresh(project)
     return project_to_dict(project, current_user, db)
+
+
+@router.post("/{project_id}/archive")
+def archive(project_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    project = managed_project(db, project_id, user)
+    version = get_version(db, project)
+    record_transition(db, project, version, user, "project_archived", version.status)
+    project.status = "withdrawn"
+    db.commit()
+    return {"status": "withdrawn"}
+
+
+@router.post("/{project_id}/cover")
+def upload_cover(project_id: str, file: UploadFile = File(), db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user)):
+    project = managed_project(db, project_id, user)
+    version, _ = working_copy(db, project, user)
+    version.image_url = save_cover(file.file.read(5 * 1024 * 1024 + 1))
+    db.add(AuditLog(actor_id=user.id, action="cover_updated", entity_type="project", entity_id=project.id))
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/{project_id}/cover")
+def public_cover(project_id: str, token: str | None = None, db: Session = Depends(get_db)):
+    project = db.get(Project, project_id)
+    if project and token and not settings.INVESTMAP_SUPABASE:
+        version = db.get(ProjectVersion, project.current_version_id)
+        if version and version.project_id == project.id and (version.image_url or "").startswith("project-images/covers/"):
+            payload = storage_service.verify_signed_token(token, version.image_url, "cover")
+            if can_manage(db.get(User, payload["uid"]), project):
+                return FileResponse(settings.STORAGE_PATH / version.image_url, media_type="image/jpeg",
+                                    headers={"Cache-Control": "private, no-store"})
+    if not project or project.status != "published" or not (project.image_url or "").startswith("project-images/covers/"):
+        raise HTTPException(404, "Image indisponible.")
+    headers = {"Cache-Control": "no-store"}
+    if settings.INVESTMAP_SUPABASE:
+        return RedirectResponse(supabase.signed_url(project.image_url, "project-images"), headers=headers)
+    return FileResponse(settings.STORAGE_PATH / project.image_url, media_type="image/jpeg", headers=headers)

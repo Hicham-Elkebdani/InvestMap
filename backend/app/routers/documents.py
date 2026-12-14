@@ -8,10 +8,10 @@ from app.config import settings
 from sqlalchemy.orm import Session
 from app.services.permissions import can_manage
 from app.database import get_db
+from app.services.versions import managed_project, working_copy, current_version
 from app.models.user import User
 from app.models.project import Project
 from app.models.document import Document
-from app.models.version import ProjectVersion
 from app.services.permissions import published_dossier
 from app.models.audit_log import AuditLog
 from app.services.storage import storage_service
@@ -20,104 +20,76 @@ from app.routers.auth import get_current_user, get_optional_current_user
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
+def retire(version, document, status):
+    document.processing_status = status
+    facts = json.loads(version.extracted_facts or "{}")
+    if any(f.get("document_id") in (None, document.id) for f in facts.values()):
+        version.extracted_facts = "{}"
+        version.missing_fields = "[]"
+        version.clarification_questions = "[]"
+
+
 @router.post("/upload", status_code=status.HTTP_201_CREATED)
-async def upload_document(
-    project_id: str = Form(...),
-    file: UploadFile = File(...),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Projet introuvable")
-
-    if not can_manage(current_user, project):
-        raise HTTPException(status_code=403, detail="Seul le porteur peut importer un document pour ce projet.")
-
-    if not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Seuls les fichiers PDF sont acceptés.")
-
-    content = await file.read()
-    version = db.query(ProjectVersion).filter(
-        ProjectVersion.id == project.current_version_id,
-        ProjectVersion.project_id == project.id,
-    ).first()
-    if not version:
-        raise HTTPException(status_code=404, detail="Version du projet introuvable")
-    if version.status == "published":
-        draft = ProjectVersion(
-            id=str(uuid.uuid4()),
-            project_id=project.id,
-            version_number=version.version_number + 1,
-            summary=version.summary,
-            detailed_description=version.detailed_description,
-            team_description=version.team_description,
-            target_amount_dh=version.target_amount_dh,
-            stage=version.stage,
-            extracted_facts=version.extracted_facts,
-            missing_fields=version.missing_fields,
-            clarification_questions=version.clarification_questions,
-            status="draft",
-        )
-        db.add(draft)
-        project.current_version_id = draft.id
-        version = draft
-        db.flush()
-
-    file_path, file_size = storage_service.save_document(content, file.filename, project.id, version.id)
-
-    document = Document(
-        id=str(uuid.uuid4()),
-        project_id=project.id,
-        version_id=version.id,
-        file_name=file.filename,
-        file_path=file_path,
-        file_size_bytes=file_size,
-        mime_type="application/pdf",
-        processing_status="pending"
-    )
-    db.add(document)
-    db.commit()
-    db.refresh(document)
-
-    # Lancement du traitement des 4 étapes (lecture, extraction, résumé, contrôle)
+def upload_document(project_id: str = Form(...), file: UploadFile = File(...),
+                    replace_id: str | None = Form(None), db: Session = Depends(get_db),
+                    current_user: User = Depends(get_current_user)):
+    project = managed_project(db, project_id, current_user)
+    if not (file.filename or "").lower().endswith(".pdf"):
+        raise HTTPException(400, "Seuls les fichiers PDF sont acceptés.")
+    limit = settings.MAX_DOCUMENT_SIZE_MB * 1024 * 1024
+    content = file.file.read(limit + 1)
+    if len(content) > limit:
+        raise HTTPException(413, "PDF limité à 25 Mo.")
     pipeline = PDFProcessingPipeline(db)
-    result = pipeline.process_document(document.id, version.id)
-
-    db.add(AuditLog(
-        actor_id=current_user.id,
-        action="document_uploaded_and_processed",
-        entity_type="document",
-        entity_id=document.id,
-        details_json=json.dumps({"file_name": file.filename, "pages": result.get("page_count", 0)})
-    ))
+    pages = pipeline.read_pages(content)
+    version, old = working_copy(db, project, current_user, replace_id)
+    if old:
+        retire(version, old, "replaced")
+    path, size = storage_service.save_document(content, file.filename, project.id, version.id)
+    document = Document(id=str(uuid.uuid4()), project_id=project.id, version_id=version.id,
+                        file_name=file.filename, file_path=path, file_size_bytes=size)
+    db.add(document)
+    db.flush()
+    result = pipeline.process_document(document.id, version.id, pages=pages,
+                                       prepare=not json.loads(version.extracted_facts or "{}"))
+    db.add(AuditLog(actor_id=current_user.id, action="document_replaced" if old else "document_uploaded_and_processed",
+                    entity_type="document", entity_id=document.id,
+                    details_json=json.dumps({"version": version.id, "replaces": replace_id, "pages": len(pages)})))
     db.commit()
+    return {"document_id": document.id, "file_name": document.file_name, "processing_status": "completed",
+            "page_count": len(pages), "pipeline_result": result}
 
-    return {
-        "document_id": document.id,
-        "file_name": document.file_name,
-        "processing_status": document.processing_status,
-        "page_count": document.page_count,
-        "pipeline_result": result
-    }
+
+def managed_document(db, user, document_id):
+    project_id = db.query(Document.project_id).filter_by(id=document_id).scalar()
+    if not project_id:
+        raise HTTPException(404, "Document introuvable.")
+    return managed_project(db, project_id, user)
+
+
+@router.delete("/{document_id}")
+def remove_document(document_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    project = managed_document(db, user, document_id)
+    version, doc = working_copy(db, project, user, document_id)
+    retire(version, doc, "removed")
+    db.add(AuditLog(actor_id=user.id, action="document_removed", entity_type="document", entity_id=doc.id,
+                    details_json=json.dumps({"version": version.id, "source": document_id})))
+    db.commit()
+    return {"status": "removed"}
+
 
 @router.post("/{document_id}/reprocess")
-def reprocess_document(
-    document_id: str,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
-):
-    doc = db.query(Document).filter(Document.id == document_id).first()
-    if not doc:
-        raise HTTPException(status_code=404, detail="Document introuvable")
-
-    project = db.query(Project).filter(Project.id == doc.project_id).first()
-    if not project or (not can_manage(current_user, project)):
-        raise HTTPException(status_code=403, detail="Non autorisé à relancer le traitement")
-
-    pipeline = PDFProcessingPipeline(db)
-    result = pipeline.process_document(doc.id, doc.version_id)
+def reprocess_document(document_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    project = managed_document(db, user, document_id)
+    doc = db.get(Document, document_id)
+    if doc.version_id != project.current_version_id or doc.processing_status in ("removed", "replaced"):
+        raise HTTPException(409, "Document hors du dossier actif.")
+    if current_version(db, project).status == "submitted":
+        raise HTTPException(409, "La version est en cours d’examen.")
+    result = PDFProcessingPipeline(db).process_document(doc.id, doc.version_id, prepare=False)
+    db.commit()
     return {"status": "reprocessed", "result": result}
+
 
 def accessible_document(db: Session, user: User, document_id: str):
     doc = db.get(Document, document_id)
@@ -128,7 +100,7 @@ def accessible_document(db: Session, user: User, document_id: str):
         raise HTTPException(404, "Projet introuvable")
     if can_manage(user, project):
         return doc
-    if published_dossier(db, user, project).id == doc.version_id:
+    if doc.processing_status == "completed" and published_dossier(db, user, project).id == doc.version_id:
         return doc
     raise HTTPException(403, "Accès refusé à cette version du dossier.")
 

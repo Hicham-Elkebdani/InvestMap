@@ -1,5 +1,6 @@
 import json
 import uuid
+from datetime import datetime, timezone
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
@@ -7,6 +8,7 @@ from sqlalchemy.orm import Session, selectinload, defer
 from app.models.user import Verification
 from app.routers.profile import verification_info
 from app.database import get_db
+from app.services.versions import publish_listing, managed_project, current_version, record_transition, transitions
 from app.models.user import User
 from app.models.project import Project
 from app.models.version import ProjectVersion
@@ -16,11 +18,12 @@ from app.models.audit_log import AuditLog
 from app.models.document import Document
 from app.routers.auth import get_current_admin
 from app.routers.projects import project_to_dict
-from app.routers.reels import reel_to_dict
+from app.routers.reels import reel_to_dict, lock_reel, transition
 
 router = APIRouter(prefix="/admin", tags=["Administration"])
 
 class ProjectReviewRequest(BaseModel):
+    submission_id: str | None = None
     decision: str  # approve, request_changes
     admin_notes: Optional[str] = None
 
@@ -46,7 +49,9 @@ def get_pending_projects(
 ):
     projects = (
         db.query(Project)
-        .filter(Project.status.in_(["submitted", "changes_requested"]))
+        .join(ProjectVersion, Project.current_version_id == ProjectVersion.id)
+        .filter(Project.status != "withdrawn", ProjectVersion.project_id == Project.id,
+                ProjectVersion.status == "submitted")
         .order_by(Project.updated_at.desc())
         .all()
     )
@@ -59,32 +64,30 @@ def review_project(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin)
 ):
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Projet introuvable")
-
-    version = db.query(ProjectVersion).filter(ProjectVersion.id == project.current_version_id).first()
-    if not version:
-        raise HTTPException(status_code=404, detail="Version introuvable")
-
+    project = managed_project(db, project_id, admin)
+    version = current_version(db, project)
+    if version.status != "submitted":
+        raise HTTPException(409, "Cette version n’est pas en attente de validation.")
+    submission = transitions(db, project).filter(AuditLog.action == "project_submitted").first()
+    if data.submission_id and (not submission or submission.id != data.submission_id):
+        raise HTTPException(409, "Une nouvelle soumission est disponible. Actualisez la liste.")
+    notes = (data.admin_notes or "").strip()
     if data.decision == "approve":
-        project.status = "published"
-        version.status = "published"
+        publish_listing(project, version)
+        version.validated_at = datetime.now(timezone.utc)
         version.admin_notes = None
     elif data.decision == "request_changes":
-        project.status = "changes_requested"
+        if not 3 <= len(notes) <= 1000:
+            raise HTTPException(400, "Précisez les corrections en 3 à 1 000 caractères.")
+        if project.status != "published":
+            project.status = "changes_requested"
         version.status = "changes_requested"
-        version.admin_notes = data.admin_notes or "Corrections nécessaires demandées par l'administrateur."
+        version.admin_notes = notes
     else:
-        raise HTTPException(status_code=400, detail="Décision invalide ('approve' ou 'request_changes').")
-
-    db.add(AuditLog(
-        actor_id=admin.id,
-        action=f"project_{data.decision}",
-        entity_type="project",
-        entity_id=project.id,
-        details_json=json.dumps({"decision": data.decision, "admin_notes": data.admin_notes})
-    ))
+        raise HTTPException(400, "Décision invalide.")
+    record_transition(db, project, version, admin, f"project_{data.decision}", "submitted",
+                      submission_id=submission.id if submission else None,
+                      decision=data.decision, admin_notes=version.admin_notes)
 
     db.commit()
     db.refresh(project)
@@ -92,16 +95,19 @@ def review_project(
 
 @router.get("/pending-reels")
 def get_pending_reels(
+    include_published: bool = False,
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin)
 ):
     reels = (
         db.query(Reel)
-        .filter(Reel.status.in_(["submitted", "changes_requested"]))
+        .join(Project)
+        .options(selectinload(Reel.project))
+        .filter(Reel.status.in_(["submitted", "published"] if include_published else ["submitted"]))
         .order_by(Reel.updated_at.desc())
         .all()
     )
-    return [reel_to_dict(r) for r in reels]
+    return [dict(reel_to_dict(r), project_status=r.project.status) for r in reels]
 
 @router.post("/reels/{reel_id}/review")
 def review_reel(
@@ -110,44 +116,26 @@ def review_reel(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin)
 ):
-    reel = db.query(Reel).filter(Reel.id == reel_id).first()
-    if not reel:
-        raise HTTPException(status_code=404, detail="Reel introuvable")
-
-    project = db.query(Project).filter(Project.id == reel.project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Projet lié introuvable")
-
-    if data.decision == "approve":
-        # Règle stricte 4.1 : Publier le Reel UNIQUEMENT lorsque sa fiche projet est publiée
+    reel, project = lock_reel(db, reel_id, admin)
+    notes = (data.admin_notes or "").strip()
+    if data.decision == "withdraw":
+        if reel.status not in ("published", "submitted"):
+            raise HTTPException(409, "Vidéo déjà retirée ou hors modération.")
+        transition(db, reel, admin, "withdrawn", notes or None)
+    elif reel.status != "submitted":
+        raise HTTPException(409, "Seule une vidéo soumise peut être examinée.")
+    elif data.decision == "approve":
         if project.status != "published":
-            raise HTTPException(
-                status_code=400,
-                detail="Impossible de publier le Reel : la fiche du projet parent doit d'abord être validée et publiée."
-            )
-        
-        # S'assurer qu'un seul reel est publié à la fois pour ce projet
-        db.query(Reel).filter(
-            Reel.project_id == project.id,
-            Reel.id != reel.id,
-            Reel.status == "published"
-        ).update({"status": "withdrawn"})
-
-        reel.status = "published"
-        reel.admin_notes = None
-    elif data.decision == "request_changes":
-        reel.status = "changes_requested"
-        reel.admin_notes = data.admin_notes or "Corrections demandées sur le Reel."
+            raise HTTPException(409, "Publiez la fiche du projet avant sa vidéo.")
+        for previous in db.query(Reel).filter_by(project_id=project.id, status="published").all():
+            transition(db, previous, admin, "withdrawn", "Remplacée par une nouvelle vidéo.")
+        transition(db, reel, admin, "published")
+    elif data.decision in ("request_changes", "reject"):
+        if not 3 <= len(notes) <= 1000:
+            raise HTTPException(400, "Indiquez un motif de refus de 3 à 1 000 caractères.")
+        transition(db, reel, admin, "changes_requested", notes)
     else:
-        raise HTTPException(status_code=400, detail="Décision invalide.")
-
-    db.add(AuditLog(
-        actor_id=admin.id,
-        action=f"reel_{data.decision}",
-        entity_type="reel",
-        entity_id=reel.id,
-        details_json=json.dumps({"decision": data.decision, "admin_notes": data.admin_notes})
-    ))
+        raise HTTPException(400, "Décision invalide.")
 
     db.commit()
     db.refresh(reel)

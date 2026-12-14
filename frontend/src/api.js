@@ -141,6 +141,7 @@ export const api = {
     const query = new URLSearchParams();
     if (filters.region) query.append('region', filters.region);
     if (filters.sector) query.append('sector', filters.sector);
+    if (filters.mine) query.set('mine', 'true');
     if (filters.stage) query.append('stage', filters.stage);
     if (filters.min_amount) query.append('min_amount', filters.min_amount);
     if (filters.max_amount) query.append('max_amount', filters.max_amount);
@@ -190,9 +191,10 @@ export const api = {
     return (await handleResponse(res)).download_url;
   },
 
-  uploadDocument: async (projectId, file) => {
+  uploadDocument: async (projectId, file, replaceId) => {
     const formData = new FormData();
     formData.append('project_id', projectId);
+    if (replaceId) formData.append('replace_id', replaceId);
     formData.append('file', file);
 
     const res = await apiFetch(`${API_BASE}/documents/upload`, {
@@ -295,17 +297,23 @@ export const api = {
     return handleResponse(res);
   },
 
-  reviewAdminProject: async (projectId, decision, admin_notes) => {
+  reviewAdminProject: async (projectId, decision, admin_notes, submission_id) => {
     const res = await apiFetch(`${API_BASE}/admin/projects/${projectId}/review`, {
       method: 'POST',
       headers: getHeaders(),
-      body: JSON.stringify({ decision, admin_notes })
+      body: JSON.stringify({ decision, admin_notes, submission_id })
     });
     return handleResponse(res);
   },
 
+  previewReel: async (id, signal) => {
+    const res = await apiFetch('/api/reels/' + id + '/preview', { headers: getHeaders(false), signal });
+    if (!res.ok) return handleResponse(res);
+    return res.blob();
+  },
+
   getAdminPendingReels: async () => {
-    const res = await apiFetch(`${API_BASE}/admin/pending-reels`, {
+    const res = await apiFetch(`${API_BASE}/admin/pending-reels?include_published=true`, {
       headers: getHeaders()
     });
     return handleResponse(res);

@@ -57,7 +57,12 @@ def migrate():
         db.exec_driver_sql("BEGIN")
         if db.exec_driver_sql("PRAGMA foreign_key_check").first():
             raise RuntimeError("Références locales invalides")
-        rows = {t.name: [dict(r) for r in db.execute(select(t)).mappings()] for t in tables}
+        rows = {}
+        for table in tables:
+            columns = {c["name"] for c in inspect(db).get_columns(table.name)}
+            selected = [c for c in table.c if c.name in columns]
+            rows[table.name] = [{c.name: r.get(c.name) for c in table.c}
+                                for r in db.execute(select(*selected)).mappings()]
     # The SQLAlchemy models store naive UTC timestamps. Some older SQLite rows
     # also carry an explicit +00:00 offset. Preserve the instant and microseconds.
     for records in rows.values():
