@@ -72,10 +72,11 @@ Ouvrez votre navigateur sur **http://localhost:5173**.
 
 ## 🧪 Lancer la Suite de Tests Automatisés
 
-Pour exécuter les 13 tests automatisés couvrant les contrôles d'accès RBAC, la sécurité des citations, la validation des Reels et l'anti-doublon des mises en relation :
+Depuis la racine du dépôt, utiliser l’environnement Python du projet. Pytest crée une base SQLite et des fichiers temporaires. Les appels à Supabase sont simulés. Le fichier [test_phase_2.py](backend/tests/test_phase_2.py) couvre les cinq parcours de publication, de la création du projet au retrait d’une vidéo.
+
 ```powershell
 Set-Location -Path "backend"
-python -m pytest -v
+..\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider -v tests
 ```
 
 ## Assistant documentaire RAG
@@ -122,7 +123,7 @@ investmap/
 │   │   ├── models/               # Modèles SQLAlchemy (User, Project, Version, Reel, etc.)
 │   │   ├── routers/              # Endpoints REST (auth, projects, documents, reels, assistant, admin)
 │   │   └── services/             # Pipeline PDF, Assistant avec citations, Générateurs PDF & MP4
-│   ├── tests/                    # Tests unitaires & intégration (13 tests)
+│   ├── tests/                    # Tests unitaires et parcours API
 │   └── requirements.txt
 ├── frontend/
 │   ├── src/
