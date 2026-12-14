@@ -12,6 +12,7 @@ DATA_DIR = Path(os.getenv("INVESTMAP_DATA_PATH", BASE_DIR / "data"))
 class Settings(BaseModel):
     PROJECT_NAME: str = "InvestMap API"
     VERSION: str = "1.0.0"
+    APP_URL: str = os.getenv("INVESTMAP_APP_URL", "http://127.0.0.1:8000").rstrip("/")
     API_V1_PREFIX: str = "/api"
     
     # Environment & Demo Mode

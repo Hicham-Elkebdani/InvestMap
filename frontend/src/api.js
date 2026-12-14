@@ -26,59 +26,95 @@ async function handleResponse(res) {
   return res.json();
 }
 
+let refreshing;
+
+async function apiFetch(url, options = {}) {
+  const auth = options.headers?.Authorization;
+  const res = await fetch(url, options);
+  if (res.status !== 401 || !auth) return res;
+  const original = auth.slice(7);
+  if (getStoredToken() === original) {
+    refreshing ??= fetch('/api/auth/refresh', { method: 'POST' }).then(async r => {
+      if (r.ok) {
+        const { access_token } = await r.json();
+        if (getStoredToken() === original) setStoredToken(access_token);
+      } else if (r.status === 401 && getStoredToken() === original) {
+        setStoredToken(null);
+        window.dispatchEvent(new Event('session-ended'));
+      }
+    }).finally(() => { refreshing = null; });
+    await refreshing;
+  }
+  const next = getStoredToken();
+  if (!next || next === original) return res;
+  // Ne jamais rejouer une écriture sous l'identité d'un autre compte.
+  const subject = token => JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).sub;
+  if (subject(next) !== subject(original)) return res;
+  return fetch(url, { ...options, headers: { ...options.headers, Authorization: 'Bearer ' + next } });
+}
+
+async function authPost(path, body) {
+  return handleResponse(await fetch('/api/auth/' + path, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+  }));
+}
+
 export const api = {
   // Auth
   register: async (userData) => {
-    const res = await fetch(`${API_BASE}/auth/register`, {
+    const res = await apiFetch(`${API_BASE}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(userData)
     });
     const data = await handleResponse(res);
-    setStoredToken(data.access_token);
+    if (data.access_token) setStoredToken(data.access_token);
     return data;
   },
 
   login: async (email, password = "") => {
-    const res = await fetch(`${API_BASE}/auth/login`, {
+    const res = await apiFetch(`${API_BASE}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password })
     });
     const data = await handleResponse(res);
-    setStoredToken(data.access_token);
+    if (data.access_token) setStoredToken(data.access_token);
     return data;
   },
 
-  logout: () => {
+  recover: email => authPost('recover', { email }),
+  resetPassword: (code, password) => authPost('reset-password', { code, password }),
+  logout: async () => {
+    await handleResponse(await apiFetch('/api/auth/logout', { method: 'POST', headers: getHeaders() }));
     setStoredToken(null);
   },
 
   switchDemoUser: async (email) => {
-    const res = await fetch(`${API_BASE}/auth/switch-demo-user`, {
+    const res = await apiFetch(`${API_BASE}/auth/switch-demo-user`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email })
     });
     const data = await handleResponse(res);
-    setStoredToken(data.access_token);
+    if (data.access_token) setStoredToken(data.access_token);
     return data;
   },
 
   getMe: async () => {
-    const res = await fetch(`${API_BASE}/auth/me`, {
+    const res = await apiFetch(`${API_BASE}/auth/me`, {
       headers: getHeaders()
     });
     return handleResponse(res);
   },
 
   getDemoProfiles: async () => {
-    const res = await fetch(`${API_BASE}/auth/demo-profiles`);
+    const res = await apiFetch(`${API_BASE}/auth/demo-profiles`);
     return handleResponse(res);
   },
 
   resetDemo: async () => {
-    const res = await fetch(`${API_BASE}/demo/reset`, { method: 'POST' });
+    const res = await apiFetch(`${API_BASE}/demo/reset`, { method: 'POST' });
     return handleResponse(res);
   },
 
@@ -91,21 +127,21 @@ export const api = {
     if (filters.min_amount) query.append('min_amount', filters.min_amount);
     if (filters.max_amount) query.append('max_amount', filters.max_amount);
 
-    const res = await fetch(`${API_BASE}/projects?${query.toString()}`, {
+    const res = await apiFetch(`${API_BASE}/projects?${query.toString()}`, {
       headers: getHeaders()
     });
     return handleResponse(res);
   },
 
   getProject: async (id) => {
-    const res = await fetch(`${API_BASE}/projects/${id}`, {
+    const res = await apiFetch(`${API_BASE}/projects/${id}`, {
       headers: getHeaders()
     });
     return handleResponse(res);
   },
 
   createProject: async (projectData) => {
-    const res = await fetch(`${API_BASE}/projects`, {
+    const res = await apiFetch(`${API_BASE}/projects`, {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify(projectData)
@@ -114,7 +150,7 @@ export const api = {
   },
 
   updateProjectVersion: async (id, versionData) => {
-    const res = await fetch(`${API_BASE}/projects/${id}/version`, {
+    const res = await apiFetch(`${API_BASE}/projects/${id}/version`, {
       method: 'PUT',
       headers: getHeaders(),
       body: JSON.stringify(versionData)
@@ -123,7 +159,7 @@ export const api = {
   },
 
   submitProject: async (id) => {
-    const res = await fetch(`${API_BASE}/projects/${id}/submit`, {
+    const res = await apiFetch(`${API_BASE}/projects/${id}/submit`, {
       method: 'POST',
       headers: getHeaders()
     });
@@ -132,7 +168,7 @@ export const api = {
 
   // Documents
   documentLink: async (docId) => {
-    const res = await fetch(`${API_BASE}/documents/${docId}/signed-link`, { headers: getHeaders(false) });
+    const res = await apiFetch(`${API_BASE}/documents/${docId}/signed-link`, { headers: getHeaders(false) });
     return (await handleResponse(res)).download_url;
   },
 
@@ -141,7 +177,7 @@ export const api = {
     formData.append('project_id', projectId);
     formData.append('file', file);
 
-    const res = await fetch(`${API_BASE}/documents/upload`, {
+    const res = await apiFetch(`${API_BASE}/documents/upload`, {
       method: 'POST',
       headers: getHeaders(false),
       body: formData
@@ -150,7 +186,7 @@ export const api = {
   },
 
   reprocessDocument: async (docId) => {
-    const res = await fetch(`${API_BASE}/documents/${docId}/reprocess`, {
+    const res = await apiFetch(`${API_BASE}/documents/${docId}/reprocess`, {
       method: 'POST',
       headers: getHeaders()
     });
@@ -163,12 +199,12 @@ export const api = {
     if (filters.region) query.append('region', filters.region);
     if (filters.sector) query.append('sector', filters.sector);
 
-    const res = await fetch(`${API_BASE}/reels/feed?${query.toString()}`);
+    const res = await apiFetch(`${API_BASE}/reels/feed?${query.toString()}`);
     return handleResponse(res);
   },
 
   uploadReel: async (formData) => {
-    const res = await fetch(`${API_BASE}/reels/upload`, {
+    const res = await apiFetch(`${API_BASE}/reels/upload`, {
       method: 'POST',
       headers: getHeaders(false),
       body: formData
@@ -177,7 +213,7 @@ export const api = {
   },
 
   submitReel: async (id) => {
-    const res = await fetch(`${API_BASE}/reels/${id}/submit`, {
+    const res = await apiFetch(`${API_BASE}/reels/${id}/submit`, {
       method: 'POST',
       headers: getHeaders()
     });
@@ -185,7 +221,7 @@ export const api = {
   },
 
   withdrawReel: async (id) => {
-    const res = await fetch(`${API_BASE}/reels/${id}/withdraw`, {
+    const res = await apiFetch(`${API_BASE}/reels/${id}/withdraw`, {
       method: 'POST',
       headers: getHeaders()
     });
@@ -194,7 +230,7 @@ export const api = {
 
   // Assistant
   askAssistant: async (projectId, question) => {
-    const res = await fetch(`${API_BASE}/assistant/ask`, {
+    const res = await apiFetch(`${API_BASE}/assistant/ask`, {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify({ project_id: projectId, question })
@@ -203,13 +239,13 @@ export const api = {
   },
 
   getSampleQuestions: async (projectId) => {
-    const res = await fetch(`${API_BASE}/assistant/sample-questions/${projectId}`);
+    const res = await apiFetch(`${API_BASE}/assistant/sample-questions/${projectId}`);
     return handleResponse(res);
   },
 
   // Contact requests
   createContactRequest: async (projectId, message) => {
-    const res = await fetch(`${API_BASE}/contact-requests`, {
+    const res = await apiFetch(`${API_BASE}/contact-requests`, {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify({ project_id: projectId, message })
@@ -218,14 +254,14 @@ export const api = {
   },
 
   getMyContactRequests: async () => {
-    const res = await fetch(`${API_BASE}/contact-requests/my`, {
+    const res = await apiFetch(`${API_BASE}/contact-requests/my`, {
       headers: getHeaders()
     });
     return handleResponse(res);
   },
 
   respondContactRequest: async (requestId, status, response_message) => {
-    const res = await fetch(`${API_BASE}/contact-requests/${requestId}/respond`, {
+    const res = await apiFetch(`${API_BASE}/contact-requests/${requestId}/respond`, {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify({ status, response_message })
@@ -235,14 +271,14 @@ export const api = {
 
   // Admin
   getAdminPendingProjects: async () => {
-    const res = await fetch(`${API_BASE}/admin/pending-projects`, {
+    const res = await apiFetch(`${API_BASE}/admin/pending-projects`, {
       headers: getHeaders()
     });
     return handleResponse(res);
   },
 
   reviewAdminProject: async (projectId, decision, admin_notes) => {
-    const res = await fetch(`${API_BASE}/admin/projects/${projectId}/review`, {
+    const res = await apiFetch(`${API_BASE}/admin/projects/${projectId}/review`, {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify({ decision, admin_notes })
@@ -251,14 +287,14 @@ export const api = {
   },
 
   getAdminPendingReels: async () => {
-    const res = await fetch(`${API_BASE}/admin/pending-reels`, {
+    const res = await apiFetch(`${API_BASE}/admin/pending-reels`, {
       headers: getHeaders()
     });
     return handleResponse(res);
   },
 
   reviewAdminReel: async (reelId, decision, admin_notes) => {
-    const res = await fetch(`${API_BASE}/admin/reels/${reelId}/review`, {
+    const res = await apiFetch(`${API_BASE}/admin/reels/${reelId}/review`, {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify({ decision, admin_notes })
@@ -267,14 +303,14 @@ export const api = {
   },
 
   getAdminInvestors: async () => {
-    const res = await fetch(`${API_BASE}/admin/investors`, {
+    const res = await apiFetch(`${API_BASE}/admin/investors`, {
       headers: getHeaders()
     });
     return handleResponse(res);
   },
 
   validateAdminInvestor: async (investorId, status, notes) => {
-    const res = await fetch(`${API_BASE}/admin/investors/${investorId}/validate`, {
+    const res = await apiFetch(`${API_BASE}/admin/investors/${investorId}/validate`, {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify({ status, notes })
@@ -283,7 +319,7 @@ export const api = {
   },
 
   manageAdminAuthorization: async (investorId, projectId, action, notes) => {
-    const res = await fetch(`${API_BASE}/admin/authorizations`, {
+    const res = await apiFetch(`${API_BASE}/admin/authorizations`, {
       method: 'POST',
       headers: getHeaders(),
       body: JSON.stringify({ investor_id: investorId, project_id: projectId, action, notes })
@@ -292,7 +328,7 @@ export const api = {
   },
 
   getAdminAuditLogs: async () => {
-    const res = await fetch(`${API_BASE}/admin/audit-logs`, {
+    const res = await apiFetch(`${API_BASE}/admin/audit-logs`, {
       headers: getHeaders()
     });
     return handleResponse(res);

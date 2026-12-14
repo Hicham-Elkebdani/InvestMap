@@ -19,6 +19,7 @@ import { api } from '../api';
 
 export default function AuthModal({ 
   isOpen, 
+  resetCode,
   initialMode = 'register', // 'register' or 'login'
   onClose, 
   onAuthSuccess 
@@ -54,11 +55,12 @@ export default function AuthModal({
 
   useEffect(() => {
     if (isOpen) {
-      setNotice('');
+      setNotice(initialMode === 'confirmed' ? 'Adresse confirmée. Vous pouvez vous connecter.' : '');
+      setLoginPassword('');
       fetch('/api/health').then(r => r.json()).then(data => setAllowDemo(data.supabase === false)).catch(() => setAllowDemo(false));
-      setMode(initialMode);
+      setMode(['confirmed', 'expired'].includes(initialMode) ? 'login' : initialMode);
       setStep(1);
-      setError(null);
+      setError(initialMode === 'expired' ? 'Ce lien est invalide ou expiré. Demandez un nouveau lien.' : null);
     }
   }, [isOpen, initialMode]);
 
@@ -559,6 +561,32 @@ export default function AuthModal({
           )}
 
           {/* ======================= MODE LOGIN ======================= */}
+          {['recover', 'reset'].includes(mode) && (
+            <form className="space-y-4 max-w-md mx-auto" onSubmit={async e => {
+              e.preventDefault();
+              setIsLoading(true);
+              setError(null);
+              try {
+                if (mode === 'recover') {
+                  await api.recover(loginEmail.trim());
+                  setNotice('Si le compte existe, ouvrez le lien reçu par e-mail dans ce navigateur.');
+                } else {
+                  await api.resetPassword(resetCode, loginPassword);
+                  setNotice('Mot de passe mis à jour. Connectez-vous avec le nouveau mot de passe.');
+                }
+                setMode('login');
+              } catch (err) { setError(err.message); }
+              finally { setLoginPassword(''); setIsLoading(false); }
+            }}>
+              <h2 className="text-xl font-black">{mode === 'reset' ? 'Nouveau mot de passe' : 'Retrouver mon compte'}</h2>
+              {error && <p role="alert" className="text-red-700">{error}</p>}
+              {mode === 'reset'
+                ? <input className="w-full border rounded-xl p-3" type="password" autoComplete="new-password" minLength={8} maxLength={128} required placeholder="8 caractères minimum" value={loginPassword} onChange={e => setLoginPassword(e.target.value)} />
+                : <input className="w-full border rounded-xl p-3" type="email" autoComplete="email" required placeholder="Votre e-mail" value={loginEmail} onChange={e => setLoginEmail(e.target.value)} />}
+              <button className="w-full rounded-xl p-3 bg-emerald-900 text-white" disabled={isLoading}>{mode === 'reset' ? 'Enregistrer' : 'Recevoir un lien'}</button>
+              <button type="button" onClick={() => { setError(null); setLoginPassword(''); setMode('login'); }}>Retour à la connexion</button>
+            </form>
+          )}
           {mode === 'login' && (
             <div className="max-w-md mx-auto py-2">
               <div className="text-center mb-6">
@@ -613,6 +641,7 @@ export default function AuthModal({
                 </button>
               </form>
 
+              {!allowDemo && <button className="mt-3 text-sm text-emerald-800" onClick={() => { setError(null); setLoginPassword(''); setMode('recover'); }}>Mot de passe oublié ?</button>}
               {allowDemo && (
               <div className="mt-6 pt-6 border-t border-slate-100">
                 <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-2 text-center">
