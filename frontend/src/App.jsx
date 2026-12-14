@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import Profile from './components/Profile';
 import Navbar from './components/Navbar';
 import ProjectCard, { formatDirhams } from './components/ProjectCard';
 import FeaturedHeroCard from './components/FeaturedHeroCard';
@@ -88,6 +89,7 @@ export default function App() {
       api.getMe()
         .then(user => {
           setCurrentUser(user);
+          if (user.landing) setCurrentView(user.landing);
         })
         .catch(err => console.warn(err.message));
     }
@@ -132,7 +134,9 @@ export default function App() {
     loadProjects();
     loadReels();
     api.getProjects({}).then(data => { setAllProjects(data); setTotalProjects(data.length); }).catch(() => {});
-    if (user.role === 'porteur') {
+    if (user.landing) {
+      setCurrentView(user.landing);
+    } else if (user.role === 'porteur') {
       setCurrentView('porteur');
     } else if (user.role === 'admin') {
       setCurrentView('admin');
@@ -959,6 +963,7 @@ export default function App() {
         />
 
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          {currentView === 'profile' && currentUser && <Profile user={currentUser} onChange={setCurrentUser} />}
           {currentView === 'home' && <HomePage projects={allProjects} totalProjects={totalProjects} reels={reels} onExplore={() => setCurrentView('catalogue')} onSelect={handleSelectProject} onReels={() => setCurrentView('reels')} onRegister={() => handleOpenAuth('register')} />}
           {currentView === 'catalogue' && renderCatalogue()}
           {currentView === 'project_detail' && renderProjectDetail()}

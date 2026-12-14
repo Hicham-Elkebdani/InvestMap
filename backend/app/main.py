@@ -10,6 +10,7 @@ from app.config import settings
 from app.database import init_db, engine
 from app.services.seed_data import seed_database
 
+from app.routers.profile import router as profile_router
 from app.routers.auth import router as auth_router
 from app.routers.projects import router as projects_router
 from app.routers.documents import router as documents_router
@@ -50,6 +51,7 @@ app.add_middleware(
 )
 
 # Inclusion des routeurs sous le préfixe /api
+app.include_router(profile_router, prefix=settings.API_V1_PREFIX)
 app.include_router(auth_router, prefix=settings.API_V1_PREFIX)
 app.include_router(projects_router, prefix=settings.API_V1_PREFIX)
 app.include_router(documents_router, prefix=settings.API_V1_PREFIX)

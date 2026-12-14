@@ -3,7 +3,7 @@ import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import create_engine, select
+from sqlalchemy import inspect, create_engine, select
 
 from app.config import BASE_DIR, settings
 from app.database import Base, engine, init_db
@@ -51,7 +51,8 @@ def migrate():
     init_db()
     path = (BASE_DIR / "investmap.db").as_posix()
     source = create_engine(f"sqlite:///file:{path}?mode=ro&uri=true")
-    tables = Base.metadata.sorted_tables
+    available = set(inspect(source).get_table_names())
+    tables = [t for t in Base.metadata.sorted_tables if t.name in available]
     with source.connect() as db:
         db.exec_driver_sql("BEGIN")
         if db.exec_driver_sql("PRAGMA foreign_key_check").first():
