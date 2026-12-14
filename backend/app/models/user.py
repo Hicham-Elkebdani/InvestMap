@@ -17,6 +17,7 @@ class User(Base):
     is_mre = Column(Boolean, default=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
+    verification = relationship("Verification", uselist=False, cascade="all, delete-orphan")
     preferences = relationship("Preferences", uselist=False, cascade="all, delete-orphan")
     projects = relationship("Project", back_populates="owner", cascade="all, delete-orphan")
     authorizations = relationship("InvestorAuthorization", foreign_keys="InvestorAuthorization.investor_id", back_populates="investor")
@@ -31,3 +32,13 @@ class Preferences(Base):
     contact_email = Column(String)
     landing = Column(String)
     avatar = Column(LargeBinary)
+
+
+class Verification(Base):
+    __tablename__ = "verifications"
+
+    id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    revision = Column(String, nullable=False)
+    submitted_at = Column(DateTime, nullable=False)
+    reason = Column(String)
+    proof = Column(LargeBinary, nullable=False)

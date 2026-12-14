@@ -67,6 +67,16 @@ export async function accountRequest(path, method = 'GET', data) {
   return handleResponse(res);
 }
 
+export async function downloadProof(id, revision) {
+  const res = await apiFetch('/api/profile/verification/' + id + '/' + revision, { headers: getHeaders(false) });
+  if (!res.ok) return handleResponse(res);
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await res.blob());
+  link.download = 'justificatifs.pdf';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+}
+
 export const api = {
   // Auth
   register: async (userData) => {
@@ -317,11 +327,11 @@ export const api = {
     return handleResponse(res);
   },
 
-  validateAdminInvestor: async (investorId, status, notes) => {
+  validateAdminInvestor: async (investorId, status, notes, revision) => {
     const res = await apiFetch(`${API_BASE}/admin/investors/${investorId}/validate`, {
       method: 'POST',
       headers: getHeaders(),
-      body: JSON.stringify({ status, notes })
+      body: JSON.stringify({ status, notes, revision })
     });
     return handleResponse(res);
   },

@@ -13,7 +13,7 @@ import ProjectAnalytics from './components/ProjectAnalytics';
 import { projectImage, projectImageFallback } from './projectImages';
 import ContactModal from './components/ContactModal';
 import FactReviewModal from './components/FactReviewModal';
-import { api, getStoredToken } from './api';
+import { api, downloadProof, getStoredToken } from './api';
 import { 
   Compass, 
   Film, 
@@ -840,9 +840,11 @@ export default function App() {
     }
   };
 
-  const handleValidateInvestor = async (investorId, status) => {
+  const handleValidateInvestor = async (investor, status) => {
+    const reason = prompt(status === 'validated' ? 'Motif de validation visible par le demandeur' : 'Corrections demandées au demandeur');
+    if (!reason?.trim()) return;
     try {
-      await api.validateAdminInvestor(investorId, status, "Validation manuelle administrateur");
+      await api.validateAdminInvestor(investor.id, status, reason, investor.verification.revision);
       await loadAdminData();
       alert(`Profil investisseur ${status === 'validated' ? 'validé' : 'rejeté'}.`);
     } catch (e) {
@@ -906,7 +908,7 @@ export default function App() {
 
         <div className="divide-y divide-slate-100">
           {investorsList.map((inv) => (
-            <div key={inv.id} className="py-3 flex items-center justify-between gap-3 text-xs">
+            <div key={inv.id} className="py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div>
                 <span className="font-bold text-slate-900 block">{inv.full_name} ({inv.email})</span>
                 <span className="text-slate-500">{inv.organization || 'Investisseur indépendant'} {inv.is_mre && '• MRE'}</span>
@@ -920,14 +922,13 @@ export default function App() {
                   {inv.investor_status === 'validated' ? 'Validé' : inv.investor_status === 'pending' ? 'En attente KYC' : 'Rejeté'}
                 </span>
 
-                {inv.investor_status === 'pending' && (
-                  <button
-                    onClick={() => handleValidateInvestor(inv.id, 'validated')}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded-lg font-bold text-[10px]"
-                  >
-                    Habiliter
-                  </button>
-                )}
+                {inv.verification.revision && <div className="flex gap-2 flex-wrap">
+                  <button className="underline" onClick={() => downloadProof(inv.id, inv.verification.revision).catch(err => alert(err.message))}>Justificatifs PDF</button>
+                  {inv.investor_status === 'pending' && <>
+                    <button className="bg-emerald-800 text-white px-3 py-2 rounded-lg" onClick={() => handleValidateInvestor(inv, 'validated')}>Valider</button>
+                    <button className="text-red-800 p-2" onClick={() => handleValidateInvestor(inv, 'rejected')}>Refuser</button>
+                  </>}
+                </div>}
               </div>
             </div>
           ))}
