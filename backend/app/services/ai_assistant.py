@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.services.permissions import can_manage
-from app.models.authorization import InvestorAuthorization
+from app.services.permissions import published_dossier
 from app.models.project import Project
 from app.models.user import User
 from app.models.version import ProjectVersion
@@ -37,36 +37,12 @@ class AIAssistantService:
         if not project:
             raise HTTPException(status_code=404, detail="Projet introuvable")
 
-        if user.role == "investisseur":
-            if user.investor_status != "validated":
-                raise HTTPException(
-                    status_code=403,
-                    detail="Votre profil investisseur doit être validé par un administrateur pour accéder à l'assistant documentaire.",
-                )
-            authorization = db.query(InvestorAuthorization).filter(
-                InvestorAuthorization.investor_id == user.id,
-                InvestorAuthorization.project_id == project_id,
-                InvestorAuthorization.status == "granted",
+        if can_manage(user, project):
+            version = db.query(ProjectVersion).filter_by(
+                id=project.current_version_id, project_id=project.id
             ).first()
-            if not authorization:
-                raise HTTPException(
-                    status_code=403,
-                    detail="Vous n'avez pas encore reçu l'autorisation d'accès aux documents confidentiels de ce projet.",
-                )
-        elif not can_manage(user, project):
-            raise HTTPException(status_code=403, detail="Accès non autorisé aux documents de ce projet.")
-
-        version = None
-        if project.current_version_id:
-            version = db.query(ProjectVersion).filter(
-                ProjectVersion.id == project.current_version_id,
-                ProjectVersion.project_id == project_id,
-            ).first()
-        if not version or (user.role == "investisseur" and version.status != "published"):
-            version = db.query(ProjectVersion).filter(
-                ProjectVersion.project_id == project_id,
-                ProjectVersion.status == "published",
-            ).order_by(ProjectVersion.version_number.desc()).first()
+        else:
+            version = published_dossier(db, user, project)
         if not version:
             raise HTTPException(status_code=404, detail="Aucune version publiée avec documents disponibles pour ce projet.")
 

@@ -29,3 +29,9 @@ La vérification porte sur le rôle enregistré en base et le propriétaire de l
 ## F04 — Validation des investisseurs
 
 Dans Mon profil, l’investisseur dépose ses pièces réunies dans un seul PDF non chiffré de 5 Mo maximum. PostgreSQL conserve le dernier dossier dans une table privée du schéma investmap. Le navigateur le télécharge uniquement après authentification, sans lien public. La décision administrative porte sur la révision examinée et comporte un motif visible du demandeur. En cas de refus, une nouvelle soumission remplace le fichier et remet le dossier en attente. Le journal conserve les décisions sans le contenu des pièces.
+
+## F05 — Dossiers confidentiels
+
+Un investisseur validé demande un accès sur la fiche d’un projet publié. L’administrateur accorde, refuse ou révoque cet accès dans son espace. Un accès révoqué nécessite une nouvelle demande et une nouvelle décision. Les comptes de démonstration préconfigurés restent les seuls à disposer de droits initiaux.
+
+Le PDF et le RAG exigent la même autorisation et la dernière version publiée. Après révocation, le serveur refuse les nouveaux liens et les nouvelles questions. Une URL Storage déjà signée est utilisable jusqu’à son expiration (120 secondes après émission). En local, le serveur revérifie aussi les droits à chaque téléchargement. Une copie déjà téléchargée reste chez son destinataire.

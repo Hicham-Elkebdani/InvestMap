@@ -6,7 +6,8 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session, selectinload, joinedload
 from app.config import settings
 from app.services import supabase
-from app.services.permissions import can_manage
+from app.services.permissions import can_manage, investor_access
+from sqlalchemy.exc import IntegrityError
 from app.database import get_db
 from app.models.user import User
 from app.models.project import Project
@@ -42,10 +43,10 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session)
     if not current_version:
         current_version = next((v for v in project.versions if can_edit or v.status == "published"), None)
     published_reel = next((r for r in project.reels if r.status == "published"), None)
-    is_authorized = can_edit
-    if current_user and current_user.role == "investisseur" and current_user.investor_status == "validated":
-        is_authorized = any(a.investor_id == current_user.id and a.status == "granted"
-                            for a in project.authorizations)
+    access = None
+    if current_user and current_user.role == "investisseur":
+        access = next((a.status for a in project.authorizations if a.investor_id == current_user.id), None)
+    is_authorized = can_edit or investor_access(current_user, project, access)
     doc = max((d for d in project.documents if current_version and d.version_id == current_version.id),
               key=lambda d: d.created_at, default=None)
     image = project.image_url
@@ -69,6 +70,7 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session)
         "owner_name": project.owner.full_name if project.owner else "Porteur",
         "created_at": project.created_at.isoformat() if project.created_at else None,
         "is_authorized": is_authorized,
+        "access_status": access,
         "current_version": {
             "id": current_version.id,
             "version_number": current_version.version_number,
@@ -210,6 +212,32 @@ def get_project_detail(
             raise HTTPException(status_code=403, detail="Ce projet n'est pas encore accessible au public.")
 
     return project_to_dict(project, current_user, db)
+
+@router.post("/{project_id}/access", status_code=201)
+def request_access(project_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    if user.role != "investisseur" or user.investor_status != "validated":
+        raise HTTPException(403, "Profil investisseur validé requis.")
+    project = db.query(Project).filter_by(id=project_id, status="published").first()
+    if not project:
+        raise HTTPException(404, "Projet indisponible.")
+    access = db.query(InvestorAuthorization).filter_by(
+        investor_id=user.id, project_id=project_id
+    ).with_for_update().first()
+    if access and access.status != "revoked":
+        raise HTTPException(409, "Une demande ou une autorisation existe déjà.")
+    if not access:
+        access = InvestorAuthorization(investor_id=user.id, project_id=project_id)
+        db.add(access)
+    access.status, access.granted_by, access.notes = "pending", None, None
+    db.add(AuditLog(actor_id=user.id, action="authorization_requested", entity_type="project",
+                    entity_id=project_id))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Demande déjà enregistrée.") from None
+    return {"status": "pending"}
+
 
 @router.put("/{project_id}/version")
 def update_project_version(

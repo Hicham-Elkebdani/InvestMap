@@ -208,46 +208,43 @@ def validate_investor(
     db.commit()
     return {"id": investor.id, "email": investor.email, "investor_status": investor.investor_status}
 
+@router.get("/authorizations")
+def list_access(db: Session = Depends(get_db), admin: User = Depends(get_current_admin)):
+    rows = db.query(InvestorAuthorization, User.full_name, Project.title).join(
+        User, User.id == InvestorAuthorization.investor_id
+    ).join(Project, Project.id == InvestorAuthorization.project_id).order_by(
+        InvestorAuthorization.created_at.desc()
+    ).all()
+    return [dict(id=row.id, investor_id=row.investor_id, project_id=row.project_id,
+                 investor=name, project=title, status=row.status) for row, name, title in rows]
+
+
 @router.post("/authorizations")
 def manage_authorization(
     data: AuthorizationGrantRequest,
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin)
 ):
-    investor = db.query(User).filter(User.id == data.investor_id).first()
-    project = db.query(Project).filter(Project.id == data.project_id).first()
-    if not investor or not project:
-        raise HTTPException(status_code=404, detail="Investisseur ou projet introuvable")
-
-    auth = db.query(InvestorAuthorization).filter(
-        InvestorAuthorization.investor_id == data.investor_id,
-        InvestorAuthorization.project_id == data.project_id
-    ).first()
-
+    investor = db.query(User).filter_by(id=data.investor_id, role="investisseur").first()
+    project = db.get(Project, data.project_id)
+    auth = db.query(InvestorAuthorization).filter_by(
+        investor_id=data.investor_id, project_id=data.project_id
+    ).with_for_update().first()
+    if not investor or not project or not auth:
+        raise HTTPException(404, "Demande introuvable.")
     if data.action == "grant":
-        if investor.investor_status != "validated":
-            raise HTTPException(
-                status_code=400,
-                detail="L'investisseur doit être validé avant de lui octroyer l'accès aux documents confidentiels."
-            )
-        if not auth:
-            auth = InvestorAuthorization(
-                id=str(uuid.uuid4()),
-                investor_id=data.investor_id,
-                project_id=data.project_id,
-                status="granted",
-                granted_by=admin.id,
-                notes=data.notes
-            )
-            db.add(auth)
-        else:
-            auth.status = "granted"
-            auth.notes = data.notes
+        if investor.investor_status != "validated" or project.status != "published":
+            raise HTTPException(403, "Profil validé et projet publié requis.")
+        if auth.status != "pending":
+            raise HTTPException(409, "Aucune demande en attente.")
+        auth.status = "granted"
     elif data.action == "revoke":
-        if auth:
-            auth.status = "revoked"
+        if auth.status not in ("granted", "pending"):
+            raise HTTPException(409, "Accès déjà révoqué.")
+        auth.status = "revoked"
     else:
-        raise HTTPException(status_code=400, detail="Action inconnue ('grant' ou 'revoke')")
+        raise HTTPException(400, "Action inconnue.")
+    auth.granted_by, auth.notes = admin.id, data.notes
 
     db.add(AuditLog(
         actor_id=admin.id,
@@ -258,7 +255,7 @@ def manage_authorization(
     ))
 
     db.commit()
-    return {"status": auth.status if auth else "revoked"}
+    return {"status": auth.status}
 
 @router.get("/audit-logs")
 def list_audit_logs(

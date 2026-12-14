@@ -10,7 +10,14 @@ function Verification({ user, onChange }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const path = '/profile/verification';
-  const refresh = () => accountRequest(path).then(setProof).catch(err => setError(err.message));
+  const refresh = async () => {
+    setError('');
+    try {
+      const next = await accountRequest(path);
+      setProof(next);
+      if (user.investor_status !== next.status) onChange({ ...user, investor_status: next.status });
+    } catch (err) { setError(err.message); }
+  };
   useEffect(() => { refresh(); }, []);
   const pending = proof?.revision && proof.status === 'pending';
   return <div className={panel}>

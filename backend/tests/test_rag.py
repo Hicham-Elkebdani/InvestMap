@@ -28,7 +28,7 @@ def dossier(monkeypatch):
     with Session(engine) as db:
         owner = User(id="owner", email="owner@example.test", full_name="Owner", role="porteur")
         investor = User(id="investor", email="investor@example.test", full_name="Investor", role="investisseur", investor_status="validated")
-        project = Project(id="project", title="Projet A", sector="AgriTech", region="Fès-Meknès", owner_id="owner", current_version_id="v2")
+        project = Project(id="project", title="Projet A", sector="AgriTech", region="Fès-Meknès", owner_id="owner", current_version_id="v2", status="published")
         published = ProjectVersion(id="v1", project_id="project", version_number=1, status="published")
         draft = ProjectVersion(id="v2", project_id="project", version_number=2, status="draft")
         source = Document(id="doc1", project_id="project", version_id="v1", file_name="dossier.pdf", file_path="unused", file_size_bytes=1, processing_status="completed")

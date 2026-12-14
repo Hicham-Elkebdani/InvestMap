@@ -146,7 +146,6 @@ def create_profile(request: RegisterRequest, db: Session, auth_id=None):
     import uuid
     from app.models.project import Project
     from app.models.version import ProjectVersion
-    from app.models.authorization import InvestorAuthorization
 
     existing = db.query(User).filter(User.email == request.email.strip().lower()).first()
     if existing:
@@ -158,13 +157,13 @@ def create_profile(request: RegisterRequest, db: Session, auth_id=None):
     user_role = "investisseur" if request.role == "investisseur" else "porteur"
     new_user_id = f"usr-{user_role[:3]}-{str(uuid.uuid4())[:8]}"
 
-    # La validation automatique est réservée aux profils de démonstration.
+    # Une inscription ne confère aucun droit sur les dossiers existants.
     user = User(
         id=new_user_id,
         email=request.email.strip().lower(),
         full_name=request.full_name.strip(),
         role=user_role,
-        investor_status=("pending" if auth_id else "validated") if user_role == "investisseur" else "none",
+        investor_status="pending" if user_role == "investisseur" else "none",
         organization=request.organization or (f"Diaspora MRE ({request.country_residence})" if request.is_mre else "Investisseur Indépendant"),
         bio=request.bio or f"Profil {user_role} inscrit sur InvestMap.",
         is_mre=bool(request.is_mre)
@@ -175,15 +174,6 @@ def create_profile(request: RegisterRequest, db: Session, auth_id=None):
     if auth_id:
         db.execute(text("UPDATE investmap.users SET auth_id = CAST(:uid AS uuid) WHERE id = :id"),
                    {"uid": auth_id, "id": user.id})
-    elif user_role == "investisseur":
-        db.add(InvestorAuthorization(
-            id=str(uuid.uuid4()),
-            investor_id=user.id,
-            project_id="proj-smartdrop-fes-001",
-            status="granted",
-            notes="Accréditation automatique à l'inscription"
-        ))
-
     # Si porteur et qu'un titre de projet est fourni, créer le premier brouillon
     if user_role == "porteur" and request.project_title:
         p_id = str(uuid.uuid4())
