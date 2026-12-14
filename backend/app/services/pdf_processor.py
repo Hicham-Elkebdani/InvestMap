@@ -5,6 +5,7 @@ from pathlib import Path
 from io import BytesIO
 from app.services import supabase
 from pypdf import PdfReader
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 from app.models.document import Document
 from app.models.version import ProjectVersion
@@ -16,54 +17,53 @@ class PDFProcessingPipeline:
     def __init__(self, db: Session):
         self.db = db
 
-    def process_document(self, document_id: str, version_id: str) -> Dict[str, Any]:
+    def process_document(self, document_id: str, version_id: str, *, pages=None, prepare=True) -> Dict[str, Any]:
         document = self.db.query(Document).filter(Document.id == document_id).first()
         version = self.db.query(ProjectVersion).filter(ProjectVersion.id == version_id).first()
-        if not document or not version:
+        if (not document or not version or document.version_id != version.id
+                or document.project_id != version.project_id):
             raise ValueError("Document ou version introuvable")
 
         project = self.db.query(Project).filter(Project.id == version.project_id).first()
 
-        try:
-            document.processing_status = "processing"
-            document.processing_error = None
-            self.db.commit()
+        # Étape 1 : Lecture du document avec pagination
+        pages_text = pages if pages is not None else self._extract_pages(document.file_path)
+        document.page_count = len(pages_text)
+        document.extracted_text_by_page = json.dumps(pages_text, ensure_ascii=False)
 
-            # Étape 1 : Lecture du document avec pagination
-            pages_text = self._extract_pages(document.file_path)
-            document.page_count = len(pages_text)
-            document.extracted_text_by_page = json.dumps(pages_text, ensure_ascii=False)
+        # Étape 2 : Extraction structurée des faits et citations
+        facts = self._extract_facts(pages_text, project.title if project else "")
 
-            # Étape 2 : Extraction structurée des faits et citations
-            facts = self._extract_facts(pages_text, project.title if project else "")
+        # Étape 3 : Résumé et synthèse
+        summary, detailed_desc, team_desc = self._generate_summaries(facts, pages_text)
 
-            # Étape 3 : Résumé et synthèse
-            summary, detailed_desc, team_desc = self._generate_summaries(facts, pages_text)
+        # Étape 4 : Contrôle de cohérence et questions
+        missing_fields, clarification_questions = self._audit_and_validate(facts)
 
-            # Étape 4 : Contrôle de cohérence et questions
-            missing_fields, clarification_questions = self._audit_and_validate(facts)
+        # Idempotence : Supprimer les passages préexistants pour cette version avant ré-insertion
+        self.db.query(Passage).filter(
+            Passage.version_id == version.id,
+            Passage.document_id == document.id
+        ).delete()
 
-            # Idempotence : Supprimer les passages préexistants pour cette version avant ré-insertion
-            self.db.query(Passage).filter(
-                Passage.version_id == version.id,
-                Passage.document_id == document.id
-            ).delete()
+        # Indexation de morceaux courts avec page source conservée.
+        for page_num_str, text in pages_text.items():
+            page_num = int(page_num_str)
+            for idx, chunk in enumerate(self._chunk_text(text)):
+                passage = Passage(
+                    project_id=project.id,
+                    version_id=version.id,
+                    document_id=document.id,
+                    page_number=page_num,
+                    section_title=f"Page {page_num} - Section {idx + 1}",
+                    content=chunk,
+                    embedding_json=None
+                )
+                self.db.add(passage)
 
-            # Indexation de morceaux courts avec page source conservée.
-            for page_num_str, text in pages_text.items():
-                page_num = int(page_num_str)
-                for idx, chunk in enumerate(self._chunk_text(text)):
-                    passage = Passage(
-                        project_id=project.id,
-                        version_id=version.id,
-                        document_id=document.id,
-                        page_number=page_num,
-                        section_title=f"Page {page_num} - Section {idx + 1}",
-                        content=chunk,
-                        embedding_json=None
-                    )
-                    self.db.add(passage)
-
+        if prepare and version.status != "published":
+            for fact in facts.values():
+                fact["document_id"] = document.id
             # Mise à jour de la version
             version.summary = summary
             version.detailed_description = detailed_desc
@@ -84,23 +84,16 @@ class PDFProcessingPipeline:
             if version.target_amount_dh > 0:
                 project.target_amount_dh = version.target_amount_dh
 
-            document.processing_status = "completed"
-            self.db.commit()
+        document.processing_status = "completed"
+        self.db.flush()
 
-            return {
-                "status": "completed",
-                "page_count": len(pages_text),
-                "facts": facts,
-                "missing_fields": missing_fields,
-                "clarification_questions": clarification_questions
-            }
-
-        except Exception as e:
-            self.db.rollback()
-            document.processing_status = "failed"
-            document.processing_error = str(e)
-            self.db.commit()
-            raise
+        return {
+            "status": "completed",
+            "page_count": len(pages_text),
+            "facts": facts,
+            "missing_fields": missing_fields,
+            "clarification_questions": clarification_questions
+        }
 
     @staticmethod
     def _chunk_text(text: str, max_chars: int = 1200, overlap_words: int = 25) -> List[str]:
@@ -122,15 +115,18 @@ class PDFProcessingPipeline:
         return chunks
 
     def _extract_pages(self, file_path: str) -> Dict[str, str]:
-        if settings.INVESTMAP_SUPABASE:
-            reader = PdfReader(BytesIO(supabase.read(file_path, "documents")))
-        else:
-            reader = PdfReader(Path(file_path))
-        pages_text: Dict[str, str] = {}
-        for idx, page in enumerate(reader.pages):
-            text = page.extract_text() or ""
-            pages_text[str(idx + 1)] = text
-        return pages_text
+        content = supabase.read(file_path, "documents") if settings.INVESTMAP_SUPABASE else Path(file_path).read_bytes()
+        return self.read_pages(content)
+
+    @staticmethod
+    def read_pages(content):
+        try:
+            reader = PdfReader(BytesIO(content))
+            if reader.is_encrypted or not len(reader.pages):
+                raise ValueError()
+            return {str(i): page.extract_text() or "" for i, page in enumerate(reader.pages, 1)}
+        except Exception:
+            raise HTTPException(400, "PDF illisible, vide ou protégé par mot de passe.") from None
 
     def _extract_facts(self, pages_text: Dict[str, str], default_title: str) -> Dict[str, Any]:
         """

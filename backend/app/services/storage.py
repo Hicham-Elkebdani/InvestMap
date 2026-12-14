@@ -24,7 +24,7 @@ class StorageService:
                 detail=f"Le document dépasse la taille maximale autorisée de {settings.MAX_DOCUMENT_SIZE_MB} Mo"
             )
         
-        safe_filename = f"{int(time.time())}_{filename.replace(' ', '_')}"
+        safe_filename = f"{uuid.uuid4()}.pdf"
         if settings.INVESTMAP_SUPABASE:
             path = f"documents/{project_id}/{version_id}/{uuid.uuid4()}.pdf"
             supabase.upload(path, file_content, "application/pdf")

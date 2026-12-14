@@ -13,6 +13,7 @@ import HomePage from './components/HomePage';
 import ProjectAnalytics from './components/ProjectAnalytics';
 import { projectImage, projectImageFallback } from './projectImages';
 import ContactModal from './components/ContactModal';
+import ProjectDocuments from './components/ProjectDocuments';
 import ProjectActions from './components/ProjectActions';
 import FactReviewModal from './components/FactReviewModal';
 import { api, downloadProof, getStoredToken } from './api';
@@ -20,7 +21,6 @@ import {
   Compass, 
   Film, 
   PlusCircle, 
-  FileUp, 
   CheckCircle2, 
   Clock, 
   AlertCircle, 
@@ -33,7 +33,6 @@ import {
   ShieldCheck, 
   Bot, 
   Sparkles,
-  Download,
   Mail,
   FileText,
   ExternalLink,
@@ -429,43 +428,7 @@ export default function App() {
               <RequestAccess project={selectedProject} user={currentUser} onRefresh={handleSelectProject}
                 onProfile={() => currentUser ? setCurrentView('profile') : handleOpenAuth('login')} />
             )}
-            {/* Certified Document */}
-            {selectedProject.document && (
-              <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center justify-center font-black text-xs">
-                    PDF
-                  </div>
-                  <div>
-                    <h5 className="font-bold text-xs sm:text-sm text-slate-900">{selectedProject.document.file_name}</h5>
-                    <p className="text-[11px] text-slate-500">
-                      {selectedProject.document.page_count} pages analysées avec références aux sources
-                    </p>
-                  </div>
-                </div>
-
-                {selectedProject.is_authorized ? (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        window.location.assign(await api.documentLink(selectedProject.document.id));
-                      } catch (error) {
-                        alert(error.message);
-                      }
-                    }}
-                    className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition flex items-center gap-1.5 shrink-0"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Télécharger</span>
-                  </button>
-                ) : (
-                  <span className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 px-3 py-1 rounded-lg font-bold shrink-0">
-                    Accès Deal Room requis
-                  </span>
-                )}
-              </div>
-            )}
+            <ProjectDocuments project={selectedProject} />
           </div>
 
           <div className="lg:col-span-4 sticky top-24 assistant-intro">
@@ -505,7 +468,6 @@ export default function App() {
   const [newProjectRegion, setNewProjectRegion] = useState('Fès-Meknès');
   const [newProjectSector, setNewProjectSector] = useState('AgriTech');
   const [isCreatingProj, setIsCreatingProj] = useState(false);
-  const [uploadingDocProjId, setUploadingDocProjId] = useState(null);
 
   useEffect(() => {
     if (currentUser?.role === 'porteur') {
@@ -533,22 +495,6 @@ export default function App() {
       alert(err.message);
     } finally {
       setIsCreatingProj(false);
-    }
-  };
-
-  const handleFileUpload = async (projectId, file) => {
-    if (!file) return;
-    setUploadingDocProjId(projectId);
-    try {
-      await api.uploadDocument(projectId, file);
-      await refreshPortfolio();
-      const updated = await api.getProject(projectId);
-      setSelectedProject(updated);
-      setFactReviewModalOpen(true);
-    } catch (err) {
-      alert("Erreur lors de l'analyse du document : " + err.message);
-    } finally {
-      setUploadingDocProjId(null);
     }
   };
 
@@ -735,8 +681,6 @@ export default function App() {
               </div>
             );
             const version = proj.current_version;
-            const hasDoc = !!proj.document;
-            const isProcessing = uploadingDocProjId === proj.id;
 
             return (
               <div key={proj.id} className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-4">
@@ -759,38 +703,10 @@ export default function App() {
                 </div>
 
                 <ProjectActions project={proj} refresh={refreshPortfolio} />
-                <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <span className="text-xs font-bold text-slate-700 block">Dossier Business Plan / Pitch Deck</span>
-                    <span className="text-[11px] text-slate-500">
-                      {hasDoc ? `${proj.document.file_name} (${proj.document.page_count} pages extraites)` : 'Aucun document PDF associé'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <label className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
-                      <FileUp className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>{isProcessing ? 'Traitement en cours...' : hasDoc ? 'Remplacer PDF' : 'Déposer PDF'}</span>
-                      <input
-                        type="file"
-                        accept=".pdf"
-                        disabled={isProcessing}
-                        onChange={(e) => handleFileUpload(proj.id, e.target.files?.[0])}
-                        className="hidden"
-                      />
-                    </label>
-
-                      <button
-                        onClick={() => {
-                          setSelectedProject(proj);
-                          setFactReviewModalOpen(true);
-                        }}
-                        className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-xl transition cursor-pointer"
-                      >
-                        Modifier la fiche
-                      </button>
-                  </div>
-                </div>
+                <ProjectDocuments project={proj} refresh={refreshPortfolio} onEdit={project => {
+                  setSelectedProject(project);
+                  setFactReviewModalOpen(true);
+                }} />
 
                 <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div><span className="text-xs font-bold text-slate-700 block">Pitch vidéo</span><span className="text-[11px] text-slate-500">MP4 vertical 9:16 · 60 secondes max · 50 Mo max</span></div>

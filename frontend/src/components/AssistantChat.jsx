@@ -73,8 +73,7 @@ export default function AssistantChat({ project, currentUser }) {
           <span className="assistant-context-label">DOSSIER SÉLECTIONNÉ</span>
           <strong title={project.title}>{project.title}</strong>
           <small title={project.document?.file_name || ''}>
-            {project.document?.file_name || 'Fiche du projet'}
-            {project.document?.page_count ? ` · ${project.document.page_count} pages` : ''}
+            {project.documents?.length > 1 ? project.documents.length + ' documents' : project.document?.file_name || 'Fiche du projet'}
           </small>
         </div>
         <span className={`assistant-access ${canAsk ? 'is-allowed' : 'is-locked'}`}>

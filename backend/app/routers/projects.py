@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
 from fastapi import File, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
+from app.services.versions import managed_project, working_copy
 from app.services.project_images import save_cover
 from app.services.permissions import require_active
 from sqlalchemy.orm import Session, selectinload, joinedload
@@ -65,8 +66,14 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session)
     if current_user and current_user.role == "investisseur":
         access = next((a.status for a in project.authorizations if a.investor_id == current_user.id), None)
     is_authorized = can_edit or investor_access(current_user, project, access)
-    doc = max((d for d in project.documents if current_version and d.version_id == current_version.id),
-              key=lambda d: d.created_at, default=None)
+    def describe(doc):
+        return dict(id=doc.id, file_name=doc.file_name, file_size_bytes=doc.file_size_bytes,
+                    processing_status=doc.processing_status, page_count=doc.page_count,
+                    version_id=doc.version_id, created_at=doc.created_at)
+
+    documents = sorted(project.documents, key=lambda d: d.created_at, reverse=True)
+    active = [d for d in documents if current_version and d.version_id == current_version.id
+              and d.processing_status == "completed"]
     image = project.image_url
     if image and image.startswith("project-images/covers/"):
         if project.status == "published":
@@ -110,14 +117,10 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session)
             "missing_fields": json.loads(current_version.missing_fields or "[]") if can_edit else [],
             "clarification_questions": json.loads(current_version.clarification_questions or "[]") if can_edit else []
         } if current_version else None,
-        "document": {
-            "id": doc.id,
-            "file_name": doc.file_name,
-            "file_size_bytes": doc.file_size_bytes,
-            "processing_status": doc.processing_status,
-            "page_count": doc.page_count
-        } if doc and is_authorized else None,
-        "has_document": bool(doc),
+        "document": describe(active[0]) if active and is_authorized else None,
+        "documents": [describe(d) for d in active] if is_authorized else [],
+        "document_history": [describe(d) for d in documents if d not in active] if can_edit else [],
+        "has_document": bool(active),
         "reel": {
             "id": published_reel.id,
             "title": published_reel.title,
@@ -278,59 +281,13 @@ def update_project_version(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Projet introuvable")
-
-    if not can_manage(current_user, project):
-        raise HTTPException(status_code=403, detail="Action non autorisée sur ce projet")
-
-    version = db.query(ProjectVersion).filter(ProjectVersion.id == project.current_version_id,
-                                             ProjectVersion.project_id == project.id).first()
-    if not version:
-        raise HTTPException(status_code=404, detail="Version introuvable")
-
-    require_active(project)
-    for key in ("title", "city", "sector", "region"):
-        if getattr(data, key) is not None:
-            setattr(project, key, getattr(data, key))
-    if version.status == "published":
-        # Créer un nouveau brouillon si modification après publication (Critère 6)
-        new_version_num = version.version_number + 1
-        new_version = ProjectVersion(
-            id=str(uuid.uuid4()),
-            project_id=project.id,
-            version_number=new_version_num,
-            summary=data.summary or version.summary,
-            detailed_description=data.detailed_description or version.detailed_description,
-            team_description=data.team_description or version.team_description,
-            target_amount_dh=data.target_amount_dh if data.target_amount_dh is not None else version.target_amount_dh,
-            stage=data.stage or version.stage,
-            extracted_facts=version.extracted_facts,
-            missing_fields=version.missing_fields,
-            clarification_questions=version.clarification_questions,
-            status="draft"
-        )
-        db.add(new_version)
-        project.current_version_id = new_version.id
-        version = new_version
-    else:
-        if data.summary is not None:
-            version.summary = data.summary
-        if data.detailed_description is not None:
-            version.detailed_description = data.detailed_description
-        if data.team_description is not None:
-            version.team_description = data.team_description
-        if data.target_amount_dh is not None:
-            version.target_amount_dh = data.target_amount_dh
-            project.target_amount_dh = data.target_amount_dh
-        if data.stage is not None:
-            version.stage = data.stage
-            project.stage = data.stage
-        if data.sector is not None:
-            project.sector = data.sector
-        if data.region is not None:
-            project.region = data.region
+    project = managed_project(db, project_id, current_user)
+    version, _ = working_copy(db, project)
+    for key, value in data.model_dump(exclude_none=True).items():
+        if key in ("title", "city", "region", "sector", "stage", "target_amount_dh"):
+            setattr(project, key, value)
+        if key not in ("title", "city", "region", "sector"):
+            setattr(version, key, value)
 
     db.commit()
     db.refresh(project)
@@ -369,16 +326,6 @@ def submit_project_for_validation(
     db.commit()
     db.refresh(project)
     return project_to_dict(project, current_user, db)
-
-
-def managed_project(db, project_id, user):
-    project = db.query(Project).filter_by(id=project_id).with_for_update().first()
-    if not project:
-        raise HTTPException(404, "Projet introuvable.")
-    if not can_manage(user, project):
-        raise HTTPException(403, "Action non autorisée.")
-    require_active(project)
-    return project
 
 
 @router.post("/{project_id}/archive")

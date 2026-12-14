@@ -191,9 +191,10 @@ export const api = {
     return (await handleResponse(res)).download_url;
   },
 
-  uploadDocument: async (projectId, file) => {
+  uploadDocument: async (projectId, file, replaceId) => {
     const formData = new FormData();
     formData.append('project_id', projectId);
+    if (replaceId) formData.append('replace_id', replaceId);
     formData.append('file', file);
 
     const res = await apiFetch(`${API_BASE}/documents/upload`, {
