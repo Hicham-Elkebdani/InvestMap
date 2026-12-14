@@ -4,6 +4,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from app.services.permissions import can_manage
 from app.database import get_db
 from app.models.user import User
 from app.models.project import Project
@@ -112,9 +113,11 @@ def get_my_contact_requests(
             .order_by(ContactRequest.created_at.desc())
             .all()
         )
-    else:  # admin
+    elif current_user.role == "admin":
         requests = db.query(ContactRequest).order_by(ContactRequest.created_at.desc()).all()
 
+    else:
+        raise HTTPException(403, "Rôle non autorisé.")
     return [request_to_dict(r) for r in requests]
 
 @router.post("/{request_id}/respond")
@@ -129,7 +132,7 @@ def respond_contact_request(
         raise HTTPException(status_code=404, detail="Demande introuvable")
 
     project = db.query(Project).filter(Project.id == req.project_id).first()
-    if not project or (project.owner_id != current_user.id and current_user.role != "admin"):
+    if not project or (not can_manage(current_user, project)):
         raise HTTPException(status_code=403, detail="Seul le porteur du projet peut répondre à cette demande.")
 
     if data.status not in ("accepted", "rejected"):

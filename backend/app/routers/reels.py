@@ -8,6 +8,7 @@ import cv2
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, Query, status
 from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy.orm import Session
+from app.services.permissions import can_manage
 from app.database import get_db
 from app.models.user import User
 from app.models.project import Project
@@ -34,7 +35,7 @@ def reel_to_dict(reel: Reel, project: Optional[Project] = None) -> dict:
         "height": reel.height,
         "is_vertical": reel.is_vertical,
         "status": reel.status,
-        "admin_notes": reel.admin_notes,
+        "admin_notes": reel.admin_notes if reel.status != "published" else None,
         "transcript": reel.transcript,
         "subtitles_vtt": reel.subtitles_vtt,
         "video_url": f"/api/reels/{reel.id}/stream",
@@ -85,7 +86,7 @@ async def upload_reel(
     if not project:
         raise HTTPException(status_code=404, detail="Projet introuvable")
 
-    if project.owner_id != current_user.id and current_user.role != "admin":
+    if not can_manage(current_user, project):
         raise HTTPException(status_code=403, detail="Seul le porteur du projet peut ajouter un Reel.")
 
     # Validation du type et extension
@@ -163,7 +164,7 @@ def submit_reel(
     if not reel:
         raise HTTPException(status_code=404, detail="Reel introuvable")
 
-    if reel.owner_id != current_user.id and current_user.role != "admin":
+    if not can_manage(current_user, reel.project):
         raise HTTPException(status_code=403, detail="Seul le porteur peut soumettre son Reel.")
 
     reel.status = "submitted"
@@ -181,7 +182,7 @@ def withdraw_reel(
     if not reel:
         raise HTTPException(status_code=404, detail="Reel introuvable")
 
-    if reel.owner_id != current_user.id and current_user.role != "admin":
+    if not can_manage(current_user, reel.project):
         raise HTTPException(status_code=403, detail="Action non autorisée")
 
     reel.status = "withdrawn"
