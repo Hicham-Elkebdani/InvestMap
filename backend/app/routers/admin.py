@@ -1,5 +1,6 @@
 import json
 import uuid
+from datetime import datetime, timezone
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
@@ -7,7 +8,7 @@ from sqlalchemy.orm import Session, selectinload, defer
 from app.models.user import Verification
 from app.routers.profile import verification_info
 from app.database import get_db
-from app.services.versions import publish_listing, managed_project, current_version
+from app.services.versions import publish_listing, managed_project, current_version, record_transition, transitions
 from app.models.user import User
 from app.models.project import Project
 from app.models.version import ProjectVersion
@@ -22,6 +23,7 @@ from app.routers.reels import reel_to_dict
 router = APIRouter(prefix="/admin", tags=["Administration"])
 
 class ProjectReviewRequest(BaseModel):
+    submission_id: str | None = None
     decision: str  # approve, request_changes
     admin_notes: Optional[str] = None
 
@@ -64,25 +66,28 @@ def review_project(
 ):
     project = managed_project(db, project_id, admin)
     version = current_version(db, project)
-
+    if version.status != "submitted":
+        raise HTTPException(409, "Cette version n’est pas en attente de validation.")
+    submission = transitions(db, project).filter(AuditLog.action == "project_submitted").first()
+    if data.submission_id and (not submission or submission.id != data.submission_id):
+        raise HTTPException(409, "Une nouvelle soumission est disponible. Actualisez la liste.")
+    notes = (data.admin_notes or "").strip()
     if data.decision == "approve":
         publish_listing(project, version)
+        version.validated_at = datetime.now(timezone.utc)
         version.admin_notes = None
     elif data.decision == "request_changes":
+        if not 3 <= len(notes) <= 1000:
+            raise HTTPException(400, "Précisez les corrections en 3 à 1 000 caractères.")
         if project.status != "published":
             project.status = "changes_requested"
         version.status = "changes_requested"
-        version.admin_notes = data.admin_notes or "Corrections nécessaires demandées par l'administrateur."
+        version.admin_notes = notes
     else:
-        raise HTTPException(status_code=400, detail="Décision invalide ('approve' ou 'request_changes').")
-
-    db.add(AuditLog(
-        actor_id=admin.id,
-        action=f"project_{data.decision}",
-        entity_type="project",
-        entity_id=project.id,
-        details_json=json.dumps({"decision": data.decision, "admin_notes": data.admin_notes})
-    ))
+        raise HTTPException(400, "Décision invalide.")
+    record_transition(db, project, version, admin, f"project_{data.decision}", "submitted",
+                      submission_id=submission.id if submission else None,
+                      decision=data.decision, admin_notes=version.admin_notes)
 
     db.commit()
     db.refresh(project)

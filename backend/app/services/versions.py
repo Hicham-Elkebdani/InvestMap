@@ -4,6 +4,7 @@ import json
 
 from fastapi import HTTPException
 
+from app.models.audit_log import AuditLog
 from app.models.document import Document
 from app.models.passage import Passage
 from app.models.project import Project
@@ -43,8 +44,33 @@ def publish_listing(project, version):
     project.status = version.status = "published"
 
 
-def working_copy(db, project, document_id=None):
+EVENTS = ("project_submitted", "project_approve", "project_request_changes",
+          "project_corrected", "project_drafted", "project_archived")
+
+
+def record_transition(db, project, version, actor, action, previous, **details):
+    db.add(AuditLog(actor_id=actor.id, action=action, entity_type="project", entity_id=project.id,
+                    details_json=json.dumps({
+                        "version_id": version.id, "version_number": version.version_number,
+                        "from": previous, "to": "withdrawn" if action == "project_archived" else version.status,
+                        **details,
+                    }, ensure_ascii=False)))
+
+
+def transitions(db, project):
+    return db.query(AuditLog).filter_by(entity_type="project", entity_id=project.id).filter(
+        AuditLog.action.in_(EVENTS)).order_by(AuditLog.created_at.desc())
+
+
+def working_copy(db, project, actor, document_id=None):
     version = current_version(db, project)
+    if version.status not in ("draft", "changes_requested", "published"):
+        raise HTTPException(409, "La version soumise est verrouillée pendant son examen.")
+    if version.status == "changes_requested":
+        version.status = "draft"
+        if project.status != "published":
+            project.status = "draft"
+        record_transition(db, project, version, actor, "project_corrected", "changes_requested")
     source = None
     if document_id:
         source = db.query(Document).filter_by(
@@ -64,6 +90,7 @@ def working_copy(db, project, document_id=None):
         status="draft",
     )
     db.add(draft)
+    record_transition(db, project, draft, actor, "project_drafted", "published")
     project.current_version_id = draft.id
     db.flush()
     selected = None

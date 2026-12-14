@@ -297,11 +297,11 @@ export const api = {
     return handleResponse(res);
   },
 
-  reviewAdminProject: async (projectId, decision, admin_notes) => {
+  reviewAdminProject: async (projectId, decision, admin_notes, submission_id) => {
     const res = await apiFetch(`${API_BASE}/admin/projects/${projectId}/review`, {
       method: 'POST',
       headers: getHeaders(),
-      body: JSON.stringify({ decision, admin_notes })
+      body: JSON.stringify({ decision, admin_notes, submission_id })
     });
     return handleResponse(res);
   },

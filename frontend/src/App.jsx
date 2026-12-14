@@ -14,6 +14,7 @@ import ProjectAnalytics from './components/ProjectAnalytics';
 import { projectImage, projectImageFallback } from './projectImages';
 import ContactModal from './components/ContactModal';
 import ProjectDocuments from './components/ProjectDocuments';
+import ProjectReview, { ReviewHistory } from './components/ProjectReview';
 import ProjectActions from './components/ProjectActions';
 import FactReviewModal from './components/FactReviewModal';
 import { api, downloadProof, getStoredToken } from './api';
@@ -707,8 +708,9 @@ export default function App() {
                     Version {version?.version_number} en préparation. La dernière version approuvée reste publique.
                   </p>
                 )}
+                <ReviewHistory project={proj} />
                 <ProjectActions project={proj} refresh={refreshPortfolio} />
-                <ProjectDocuments project={proj} refresh={refreshPortfolio} onEdit={project => {
+                <ProjectDocuments project={proj} refresh={version?.status === 'submitted' ? null : refreshPortfolio} onEdit={project => {
                   setSelectedProject(project);
                   setFactReviewModalOpen(true);
                 }} />
@@ -751,7 +753,7 @@ export default function App() {
     if (currentUser?.role === 'admin') {
       loadAdminData();
     }
-  }, [currentUser?.role]);
+  }, [currentUser?.role, currentView]);
 
   const loadAdminData = async () => {
     try {
@@ -768,19 +770,12 @@ export default function App() {
     }
   };
 
-  const handleReviewProject = async (projId, decision) => {
-    const notes = decision === 'request_changes' ? prompt("Précisez les corrections demandées :") : null;
-    try {
-      await api.reviewAdminProject(projId, decision, notes);
-      await loadAdminData();
-      const catalogue = await api.getProjects();
-      setAllProjects(catalogue);
-      setTotalProjects(catalogue.length);
-      await Promise.all([loadProjects(), loadReels()]);
-      alert(`Décision enregistrée avec succès (${decision === 'approve' ? 'Validé & Publié' : 'Corrections demandées'}).`);
-    } catch (e) {
-      alert(e.message);
-    }
+  const refreshAfterReview = async () => {
+    await loadAdminData();
+    const catalogue = await api.getProjects();
+    setAllProjects(catalogue);
+    setTotalProjects(catalogue.length);
+    await Promise.all([loadProjects(), loadReels()]);
   };
 
   const handleValidateInvestor = async (investor, status) => {
@@ -816,30 +811,8 @@ export default function App() {
           <p className="text-xs text-slate-400 italic">Aucun projet en attente d'examen pour le moment.</p>
         ) : (
           <div className="space-y-4">
-            {pendingProjects.map((p) => (
-              <div key={p.id} className="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h4 className="font-bold text-slate-900 text-sm">{p.title}</h4>
-                  <p className="text-xs text-slate-500 mb-1">{p.region} • {p.sector} • {formatDirhams(p.target_amount_dh)}</p>
-                  <p className="text-xs text-slate-700 max-w-xl line-clamp-2">{p.current_version?.summary}</p>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    onClick={() => handleReviewProject(p.id, 'approve')}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition cursor-pointer"
-                  >
-                    Valider & Publier
-                  </button>
-                  <button
-                    onClick={() => handleReviewProject(p.id, 'request_changes')}
-                    className="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs px-3.5 py-2 rounded-xl transition cursor-pointer"
-                  >
-                    Demander correction
-                  </button>
-                </div>
-              </div>
-            ))}
+            {pendingProjects.map(p => <ProjectReview key={p.review_history[0]?.id || p.id}
+              project={p} refresh={refreshAfterReview} />)}
           </div>
         )}
       </div>

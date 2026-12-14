@@ -5,10 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, field_validator
 from fastapi import File, UploadFile
 from fastapi.responses import FileResponse, RedirectResponse
-from app.services.versions import managed_project, working_copy, listing
+from app.services.versions import (managed_project, working_copy, listing, current_version as get_version,
+                                   record_transition, transitions)
 from app.services.project_images import save_cover
 from app.services.storage import storage_service
-from app.services.permissions import require_active
 from sqlalchemy.orm import Session, selectinload, joinedload
 from app.config import settings
 from app.services import supabase
@@ -67,6 +67,14 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session,
     if current_user and current_user.role == "investisseur":
         access = next((a.status for a in project.authorizations if a.investor_id == current_user.id), None)
     is_authorized = can_edit or investor_access(current_user, project, access)
+    history = []
+    if can_edit:
+        for event in transitions(db, project):
+            details = json.loads(event.details_json or "{}")
+            history.append(dict(id=event.id, action=event.action, actor_id=event.actor_id,
+                                created_at=event.created_at, version_number=details.get("version_number"),
+                                notes=details.get("admin_notes")))
+
     def describe(doc):
         return dict(id=doc.id, file_name=doc.file_name, file_size_bytes=doc.file_size_bytes,
                     processing_status=doc.processing_status, page_count=doc.page_count,
@@ -119,6 +127,7 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session,
         } if current_version else None,
         "document": describe(active[0]) if active and is_authorized else None,
         "documents": [describe(d) for d in active] if is_authorized else [],
+        "review_history": history,
         "document_history": [describe(d) for d in documents if d not in active] if can_edit else [],
         "has_document": bool(active),
         "reel": {
@@ -275,8 +284,15 @@ def update_project_version(
     current_user: User = Depends(get_current_user)
 ):
     project = managed_project(db, project_id, current_user)
-    version, _ = working_copy(db, project)
-    for key, value in data.model_dump(exclude_none=True).items():
+    previous = get_version(db, project)
+    changes = data.model_dump(exclude_none=True)
+    fields = listing(project, previous)
+    if previous.status == "changes_requested" and not any(
+        value != fields.get(key, getattr(previous, key)) for key, value in changes.items()
+    ):
+        raise HTTPException(409, "Corrigez la fiche avant de la soumettre à nouveau.")
+    version, _ = working_copy(db, project, current_user)
+    for key, value in changes.items():
         setattr(version, key, value)
 
     db.commit()
@@ -289,30 +305,15 @@ def submit_project_for_validation(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    project = db.query(Project).filter(Project.id == project_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail="Projet introuvable")
-
-    if not can_manage(current_user, project):
-        raise HTTPException(status_code=403, detail="Seul le porteur peut soumettre le projet.")
-
-    version = db.query(ProjectVersion).filter(ProjectVersion.id == project.current_version_id,
-                                             ProjectVersion.project_id == project.id).first()
-    if not version:
-        raise HTTPException(status_code=404, detail="Version introuvable")
-
-    require_active(project)
+    project = managed_project(db, project_id, current_user)
+    version = get_version(db, project)
+    if version.status != "draft":
+        raise HTTPException(409, "Seul un brouillon corrigé peut être soumis.")
     if project.status != "published":
         project.status = "submitted"
     version.status = "submitted"
-
-    db.add(AuditLog(
-        actor_id=current_user.id,
-        action="project_submitted",
-        entity_type="project",
-        entity_id=project.id,
-        details_json=json.dumps({"version_number": version.version_number})
-    ))
+    version.admin_notes = None
+    record_transition(db, project, version, current_user, "project_submitted", "draft")
 
     db.commit()
     db.refresh(project)
@@ -322,8 +323,9 @@ def submit_project_for_validation(
 @router.post("/{project_id}/archive")
 def archive(project_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     project = managed_project(db, project_id, user)
+    version = get_version(db, project)
+    record_transition(db, project, version, user, "project_archived", version.status)
     project.status = "withdrawn"
-    db.add(AuditLog(actor_id=user.id, action="project_archived", entity_type="project", entity_id=project.id))
     db.commit()
     return {"status": "withdrawn"}
 
@@ -332,7 +334,7 @@ def archive(project_id: str, db: Session = Depends(get_db), user: User = Depends
 def upload_cover(project_id: str, file: UploadFile = File(), db: Session = Depends(get_db),
                  user: User = Depends(get_current_user)):
     project = managed_project(db, project_id, user)
-    version, _ = working_copy(db, project)
+    version, _ = working_copy(db, project, user)
     version.image_url = save_cover(file.file.read(5 * 1024 * 1024 + 1))
     db.add(AuditLog(actor_id=user.id, action="cover_updated", entity_type="project", entity_id=project.id))
     db.commit()

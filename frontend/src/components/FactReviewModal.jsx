@@ -246,7 +246,7 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-5 py-2.5 rounded-xl transition flex items-center gap-1.5 shadow-md shadow-emerald-900/20"
             >
               <Send className="w-3.5 h-3.5" />
-              <span>Confirmer & Soumettre à validation</span>
+              <span>{version?.admin_notes ? 'Renvoyer la fiche corrigée' : 'Soumettre à validation'}</span>
             </button>
           </div>
         </div>

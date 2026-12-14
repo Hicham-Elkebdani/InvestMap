@@ -30,3 +30,12 @@ Les champs du catalogue restent dans projects. Les corrections portent sur proje
 Ainsi une correction de 800 000 à 900 000 DH ne change pas les filtres avant approbation.
 L’approbation actualise la fiche, ses filtres et le statut de la version dans une transaction.
 Les PDF et les réponses documentaires suivent le numéro de version publié le plus élevé.
+
+## F09 — Validation
+
+Seul un brouillon peut être soumis. La fiche et ses pièces sont verrouillées pendant
+l’examen. Un retour exige un motif. Le porteur peut ensuite corriger le texte, la
+couverture ou les PDF, puis soumettre de nouveau. La file de modération affiche
+uniquement les versions soumises. L’interface envoie l’identifiant de la soumission
+examinée pour détecter un avis périmé. Les décisions et les transitions sont
+horodatées, attribuées et consultables depuis l’espace du porteur.

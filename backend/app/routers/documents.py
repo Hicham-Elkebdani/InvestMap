@@ -8,7 +8,7 @@ from app.config import settings
 from sqlalchemy.orm import Session
 from app.services.permissions import can_manage
 from app.database import get_db
-from app.services.versions import managed_project, working_copy
+from app.services.versions import managed_project, working_copy, current_version
 from app.models.user import User
 from app.models.project import Project
 from app.models.document import Document
@@ -42,7 +42,7 @@ def upload_document(project_id: str = Form(...), file: UploadFile = File(...),
         raise HTTPException(413, "PDF limité à 25 Mo.")
     pipeline = PDFProcessingPipeline(db)
     pages = pipeline.read_pages(content)
-    version, old = working_copy(db, project, replace_id)
+    version, old = working_copy(db, project, current_user, replace_id)
     if old:
         retire(version, old, "replaced")
     path, size = storage_service.save_document(content, file.filename, project.id, version.id)
@@ -70,7 +70,7 @@ def managed_document(db, user, document_id):
 @router.delete("/{document_id}")
 def remove_document(document_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     project = managed_document(db, user, document_id)
-    version, doc = working_copy(db, project, document_id)
+    version, doc = working_copy(db, project, user, document_id)
     retire(version, doc, "removed")
     db.add(AuditLog(actor_id=user.id, action="document_removed", entity_type="document", entity_id=doc.id,
                     details_json=json.dumps({"version": version.id, "source": document_id})))
@@ -84,6 +84,8 @@ def reprocess_document(document_id: str, db: Session = Depends(get_db), user: Us
     doc = db.get(Document, document_id)
     if doc.version_id != project.current_version_id or doc.processing_status in ("removed", "replaced"):
         raise HTTPException(409, "Document hors du dossier actif.")
+    if current_version(db, project).status == "submitted":
+        raise HTTPException(409, "La version est en cours d’examen.")
     result = PDFProcessingPipeline(db).process_document(doc.id, doc.version_id, prepare=False)
     db.commit()
     return {"status": "reprocessed", "result": result}
