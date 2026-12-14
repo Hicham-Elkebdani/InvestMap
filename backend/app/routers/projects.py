@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session, selectinload, joinedload
 from app.config import settings
 from app.services import supabase
+from app.services.permissions import can_manage
 from app.database import get_db
 from app.models.user import User
 from app.models.project import Project
@@ -36,7 +37,7 @@ class UpdateVersionRequest(BaseModel):
     region: Optional[str] = None
 
 def project_to_dict(project: Project, current_user: Optional[User], db: Session) -> dict:
-    can_edit = bool(current_user and (current_user.role == "admin" or current_user.id == project.owner_id))
+    can_edit = can_manage(current_user, project)
     current_version = next((v for v in project.versions if v.id == project.current_version_id), None) if can_edit else None
     if not current_version:
         current_version = next((v for v in project.versions if can_edit or v.status == "published"), None)
@@ -78,9 +79,9 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session)
             "stage": current_version.stage,
             "status": current_version.status,
             "admin_notes": current_version.admin_notes if can_edit else None,
-            "extracted_facts": json.loads(current_version.extracted_facts or "{}"),
-            "missing_fields": json.loads(current_version.missing_fields or "[]"),
-            "clarification_questions": json.loads(current_version.clarification_questions or "[]")
+            "extracted_facts": json.loads(current_version.extracted_facts or "{}") if is_authorized else {},
+            "missing_fields": json.loads(current_version.missing_fields or "[]") if can_edit else [],
+            "clarification_questions": json.loads(current_version.clarification_questions or "[]") if can_edit else []
         } if current_version else None,
         "document": {
             "id": doc.id,
@@ -88,7 +89,8 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session)
             "file_size_bytes": doc.file_size_bytes,
             "processing_status": doc.processing_status,
             "page_count": doc.page_count
-        } if doc else None,
+        } if doc and is_authorized else None,
+        "has_document": bool(doc),
         "reel": {
             "id": published_reel.id,
             "title": published_reel.title,
@@ -120,7 +122,7 @@ def list_projects(
     # Les investisseurs et visiteurs publics ne voient QUE les projets publiés.
     # Les porteurs voient les projets publiés + leurs propres projets.
     # Les admins voient tout.
-    if current_user is None or current_user.role == "investisseur":
+    if not current_user or current_user.role not in ("porteur", "admin"):
         query = query.filter(Project.status == "published")
     elif current_user.role == "porteur":
         query = query.filter((Project.status == "published") | (Project.owner_id == current_user.id))
@@ -204,7 +206,7 @@ def get_project_detail(
 
     # Vérification d'accès
     if project.status != "published":
-        if not current_user or (current_user.role != "admin" and project.owner_id != current_user.id):
+        if not can_manage(current_user, project):
             raise HTTPException(status_code=403, detail="Ce projet n'est pas encore accessible au public.")
 
     return project_to_dict(project, current_user, db)
@@ -220,10 +222,11 @@ def update_project_version(
     if not project:
         raise HTTPException(status_code=404, detail="Projet introuvable")
 
-    if project.owner_id != current_user.id and current_user.role != "admin":
+    if not can_manage(current_user, project):
         raise HTTPException(status_code=403, detail="Action non autorisée sur ce projet")
 
-    version = db.query(ProjectVersion).filter(ProjectVersion.id == project.current_version_id).first()
+    version = db.query(ProjectVersion).filter(ProjectVersion.id == project.current_version_id,
+                                             ProjectVersion.project_id == project.id).first()
     if not version:
         raise HTTPException(status_code=404, detail="Version introuvable")
 
@@ -279,10 +282,11 @@ def submit_project_for_validation(
     if not project:
         raise HTTPException(status_code=404, detail="Projet introuvable")
 
-    if project.owner_id != current_user.id and current_user.role != "admin":
+    if not can_manage(current_user, project):
         raise HTTPException(status_code=403, detail="Seul le porteur peut soumettre le projet.")
 
-    version = db.query(ProjectVersion).filter(ProjectVersion.id == project.current_version_id).first()
+    version = db.query(ProjectVersion).filter(ProjectVersion.id == project.current_version_id,
+                                             ProjectVersion.project_id == project.id).first()
     if not version:
         raise HTTPException(status_code=404, detail="Version introuvable")
 

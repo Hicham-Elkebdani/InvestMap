@@ -6,6 +6,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from app.services import supabase
 from app.config import settings
 from sqlalchemy.orm import Session
+from app.services.permissions import can_manage
 from app.database import get_db
 from app.models.user import User
 from app.models.project import Project
@@ -30,7 +31,7 @@ async def upload_document(
     if not project:
         raise HTTPException(status_code=404, detail="Projet introuvable")
 
-    if project.owner_id != current_user.id and current_user.role != "admin":
+    if not can_manage(current_user, project):
         raise HTTPException(status_code=403, detail="Seul le porteur peut importer un document pour ce projet.")
 
     if not file.filename.lower().endswith(".pdf"):
@@ -111,7 +112,7 @@ def reprocess_document(
         raise HTTPException(status_code=404, detail="Document introuvable")
 
     project = db.query(Project).filter(Project.id == doc.project_id).first()
-    if not project or (project.owner_id != current_user.id and current_user.role != "admin"):
+    if not project or (not can_manage(current_user, project)):
         raise HTTPException(status_code=403, detail="Non autorisé à relancer le traitement")
 
     pipeline = PDFProcessingPipeline(db)
@@ -125,7 +126,7 @@ def accessible_document(db: Session, user: User, document_id: str):
     project = db.get(Project, doc.project_id)
     if not project:
         raise HTTPException(404, "Projet introuvable")
-    if user.role == "admin" or user.id == project.owner_id:
+    if can_manage(user, project):
         return doc
     if user.role == "investisseur" and user.investor_status == "validated" and project.status == "published":
         latest = db.query(ProjectVersion).filter_by(project_id=project.id, status="published").order_by(

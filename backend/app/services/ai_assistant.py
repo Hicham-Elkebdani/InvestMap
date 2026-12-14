@@ -8,6 +8,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.config import settings
+from app.services.permissions import can_manage
 from app.models.authorization import InvestorAuthorization
 from app.models.project import Project
 from app.models.user import User
@@ -52,7 +53,7 @@ class AIAssistantService:
                     status_code=403,
                     detail="Vous n'avez pas encore reçu l'autorisation d'accès aux documents confidentiels de ce projet.",
                 )
-        elif user.role != "admin" and project.owner_id != user.id:
+        elif not can_manage(user, project):
             raise HTTPException(status_code=403, detail="Accès non autorisé aux documents de ce projet.")
 
         version = None
