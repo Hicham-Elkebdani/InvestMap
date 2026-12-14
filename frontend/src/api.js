@@ -19,7 +19,7 @@ async function handleResponse(res) {
     let errorDetail = 'Une erreur est survenue';
     try {
       const data = await res.json();
-      errorDetail = data.detail || errorDetail;
+      errorDetail = Array.isArray(data.detail) ? 'Vérifiez les champs du formulaire.' : data.detail || errorDetail;
     } catch (_) {}
     throw new Error(errorDetail);
   }
@@ -57,6 +57,14 @@ async function authPost(path, body) {
   return handleResponse(await fetch('/api/auth/' + path, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
   }));
+}
+
+export async function accountRequest(path, method = 'GET', data) {
+  const multipart = data instanceof FormData;
+  const res = await apiFetch(API_BASE + path, {
+    method, headers: getHeaders(!multipart), body: multipart ? data : JSON.stringify(data)
+  });
+  return handleResponse(res);
 }
 
 export const api = {

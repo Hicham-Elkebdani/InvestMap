@@ -135,7 +135,7 @@ export default function Navbar({
                 aria-expanded={userDropdownOpen}
                 aria-controls={userDropdownOpen ? 'user-profile-menu' : undefined}
               >
-                <span className="profile-avatar" aria-hidden="true"><img src="/profile-avatar.svg" alt="" /></span>
+                <span className="profile-avatar" aria-hidden="true"><img src={currentUser.avatar || "/profile-avatar.svg"} alt="" /></span>
                 <span className="profile-copy">
                   <span className="profile-name">
                     {currentUser.full_name || 'Mon profil'}
@@ -161,6 +161,9 @@ export default function Navbar({
                     </span>
                   </div>
 
+                  <button className="w-full flex gap-2 px-4 py-3 text-xs font-bold hover:bg-slate-50" onClick={() => { setCurrentView('profile'); setUserDropdownOpen(false); }}>
+                    <User size={16} /> Mon profil
+                  </button>
                   {currentUser.role === 'porteur' && (
                     <button
                       onClick={() => {
@@ -286,8 +289,9 @@ export default function Navbar({
           <div className="pt-4 border-t border-slate-100">
             {currentUser ? (
               <div className="space-y-2">
+                <button className="w-full text-left px-3 py-2 font-bold" onClick={() => { setCurrentView('profile'); setMobileMenuOpen(false); }}>Mon profil</button>
                 <div className="mobile-profile-card">
-                  <span className="profile-avatar" aria-hidden="true"><img src="/profile-avatar.svg" alt="" /></span>
+                  <span className="profile-avatar" aria-hidden="true"><img src={currentUser.avatar || "/profile-avatar.svg"} alt="" /></span>
                   <div className="min-w-0">
                     <p className="profile-name">{currentUser.full_name || 'Mon profil'}</p>
                     <p className="profile-role">{userRole}{currentUser.is_mre ? ' · MRE' : ''}</p>

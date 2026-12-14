@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Column, String, Boolean, DateTime
+from sqlalchemy import ForeignKey, LargeBinary, Column, String, Boolean, DateTime
 from sqlalchemy.orm import relationship
 from app.database import Base
 
@@ -17,6 +17,17 @@ class User(Base):
     is_mre = Column(Boolean, default=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))
 
+    preferences = relationship("Preferences", uselist=False, cascade="all, delete-orphan")
     projects = relationship("Project", back_populates="owner", cascade="all, delete-orphan")
     authorizations = relationship("InvestorAuthorization", foreign_keys="InvestorAuthorization.investor_id", back_populates="investor")
     contact_requests = relationship("ContactRequest", back_populates="investor")
+
+
+class Preferences(Base):
+    __tablename__ = "preferences"
+
+    id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    phone = Column(String)
+    contact_email = Column(String)
+    landing = Column(String)
+    avatar = Column(LargeBinary)

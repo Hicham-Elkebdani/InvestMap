@@ -124,7 +124,14 @@ def get_current_admin(current_user: User = Depends(get_current_user)) -> User:
     return current_user
 
 def user_to_dict(user: User) -> dict:
+    prefs = user.preferences
     return {
+        "phone": prefs.phone if prefs else "",
+        "contact_email": prefs.contact_email if prefs else user.email,
+        "landing": prefs.landing if prefs else None,
+        "avatar": ("data:image/jpeg;base64," + base64.b64encode(prefs.avatar).decode()
+                   if prefs and prefs.avatar else None),
+        "password_enabled": settings.INVESTMAP_SUPABASE,
         "id": user.id,
         "email": user.email,
         "full_name": user.full_name,
