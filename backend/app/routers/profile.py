@@ -1,4 +1,12 @@
+from datetime import datetime, timezone
+from uuid import uuid4
 from io import BytesIO
+from fastapi import Response
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
+from sqlalchemy.orm import defer
+from app.models.audit_log import AuditLog
+from app.models.user import Verification
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -59,6 +67,69 @@ def avatar(file: UploadFile = File(), user: User = Depends(get_current_user), db
     preferences(user).avatar = output.getvalue()
     db.commit()
     return user_to_dict(user)
+
+
+def verification_info(user, proof):
+    return {
+        "status": user.investor_status,
+        "revision": proof.revision if proof else None,
+        "submitted_at": proof.submitted_at if proof else None,
+        "reason": proof.reason if proof else None,
+    }
+
+
+@router.get("/verification")
+def verification(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if user.role != "investisseur":
+        raise HTTPException(403, "Réservé aux investisseurs.")
+    return verification_info(user, db.get(Verification, user.id, options=[defer(Verification.proof)]))
+
+
+@router.post("/verification")
+def submit_proof(file: UploadFile = File(), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if user.role != "investisseur":
+        raise HTTPException(403, "Réservé aux investisseurs.")
+    data = file.file.read(5242881)
+    if len(data) > 5242880:
+        raise HTTPException(413, "Dossier de 5 Mo maximum.")
+    try:
+        if not data.startswith(b"%PDF-"):
+            raise ValueError
+        pdf = PdfReader(BytesIO(data), strict=True)
+        if pdf.is_encrypted or not len(pdf.pages):
+            raise ValueError
+    except (PdfReadError, ValueError, KeyError, TypeError, IndexError, RecursionError, OSError):
+        raise HTTPException(400, "Joignez un PDF lisible non protégé.") from None
+    user = db.query(User).filter_by(id=user.id).populate_existing().with_for_update().one()
+    proof = db.get(Verification, user.id, options=[defer(Verification.proof)])
+    if user.investor_status == "validated" or (proof and user.investor_status != "rejected"):
+        raise HTTPException(409, "Le dossier est déjà en examen ou validé.")
+    if not proof:
+        proof = Verification(id=user.id)
+        db.add(proof)
+    proof.revision = str(uuid4())
+    proof.submitted_at = datetime.now(timezone.utc).replace(tzinfo=None)
+    proof.proof, proof.reason = data, None
+    user.investor_status = "pending"
+    db.add(AuditLog(actor_id=user.id, action="verification_submitted", entity_type="verification",
+                    entity_id=proof.revision))
+    db.commit()
+    return verification_info(user, proof)
+
+
+@router.get("/verification/{investor_id}/{revision}")
+def download_proof(investor_id: str, revision: str, user: User = Depends(get_current_user),
+                   db: Session = Depends(get_db)):
+    if user.role != "admin" and not (user.role == "investisseur" and user.id == investor_id):
+        raise HTTPException(403, "Dossier privé.")
+    proof = db.query(Verification).filter_by(id=investor_id, revision=revision).first()
+    if not proof:
+        raise HTTPException(404, "Dossier indisponible.")
+    return Response(proof.proof, media_type="application/pdf", headers={
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": 'attachment; filename="justificatifs.pdf"',
+        "Content-Security-Policy": "sandbox",
+    })
 
 
 class Password(BaseModel):

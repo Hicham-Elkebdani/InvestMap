@@ -1,9 +1,45 @@
-import { useState } from 'react';
-import { accountRequest, setStoredToken } from '../api';
+import { useState, useEffect } from 'react';
+import { accountRequest, downloadProof, setStoredToken } from '../api';
 
 const field = 'block w-full mt-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-normal';
 const button = 'rounded-xl px-4 py-2 bg-emerald-900 text-white font-bold disabled:opacity-50';
 const panel = 'bg-white rounded-3xl border border-slate-200 p-6 space-y-4';
+
+function Verification({ user, onChange }) {
+  const [proof, setProof] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const path = '/profile/verification';
+  const refresh = () => accountRequest(path).then(setProof).catch(err => setError(err.message));
+  useEffect(() => { refresh(); }, []);
+  const pending = proof?.revision && proof.status === 'pending';
+  return <div className={panel}>
+    <h2 className="font-bold text-lg">Validation investisseur</h2>
+    <button className="float-right underline" onClick={refresh}>Actualiser</button>
+    {error && <p role="alert" className="text-red-700">{error}</p>}
+    {proof && <>
+      <p className="font-semibold">{proof.status === 'validated' ? 'Profil validé' : proof.status === 'rejected' ? 'À corriger' : pending ? 'En examen' : 'Dossier à déposer'}</p>
+      {proof.reason && <p>{proof.reason}</p>}
+      {proof.revision && <button className="underline" onClick={() => downloadProof(user.id, proof.revision).catch(err => setError(err.message))}>Télécharger mon dossier</button>}
+      {!pending && proof.status !== 'validated' && <form className="space-y-3" onSubmit={async e => {
+        e.preventDefault();
+        setError('');
+        setBusy(true);
+        try {
+          const next = await accountRequest(path, 'POST', new FormData(e.currentTarget));
+          setProof(next);
+          onChange({ ...user, investor_status: next.status });
+        } catch (err) { setError(err.message); }
+        finally { setBusy(false); }
+      }}>
+        <label>Réunissez vos justificatifs dans un PDF privé de 5 Mo maximum.
+          <input type="file" className={field} name="file" accept="application/pdf" required />
+        </label>
+        <button disabled={busy} className={button}>{proof.revision ? 'Envoyer le dossier corrigé' : 'Déposer le dossier'}</button>
+      </form>}
+    </>}
+  </div>;
+}
 
 export default function Profile({ user, onChange }) {
   const [message, setMessage] = useState('');
@@ -34,6 +70,7 @@ export default function Profile({ user, onChange }) {
   return <section className="max-w-4xl mx-auto p-4 text-sm text-slate-800 space-y-5">
     <h1 className="font-black text-2xl">Mon profil</h1>
     {message && <p role="status" className="rounded-xl bg-slate-100 p-3">{message}</p>}
+    {user.role === 'investisseur' && <Verification user={user} onChange={onChange} />}
     <div className="grid md:grid-cols-2 gap-5 items-start">
       <form className={panel} onSubmit={e => submit(e, 'info')}>
         <h2 className="font-bold text-lg">Coordonnées et préférences</h2>

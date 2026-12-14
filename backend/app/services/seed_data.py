@@ -5,7 +5,7 @@ import shutil
 from pathlib import Path
 from sqlalchemy.orm import Session
 from app.database import SessionLocal, init_db
-from app.models.user import User, Preferences
+from app.models.user import User, Preferences, Verification
 from app.models.project import Project
 from app.models.version import ProjectVersion
 from app.models.document import Document
@@ -34,6 +34,7 @@ def seed_database(force_reset: bool = False):
             db.query(Reel).delete()
             db.query(ProjectVersion).delete()
             db.query(Project).delete()
+            db.query(Verification).delete()
             db.query(Preferences).delete()
             db.query(User).delete()
             db.commit()

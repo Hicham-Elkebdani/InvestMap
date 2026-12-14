@@ -3,7 +3,9 @@ import uuid
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload, defer
+from app.models.user import Verification
+from app.routers.profile import verification_info
 from app.database import get_db
 from app.models.user import User
 from app.models.project import Project
@@ -27,8 +29,9 @@ class ReelReviewRequest(BaseModel):
     admin_notes: Optional[str] = None
 
 class InvestorValidationRequest(BaseModel):
-    status: str  # validated, rejected
-    notes: Optional[str] = None
+    status: str
+    revision: str
+    notes: str
 
 class AuthorizationGrantRequest(BaseModel):
     investor_id: str
@@ -155,13 +158,16 @@ def list_investors(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin)
 ):
-    investors = db.query(User).filter(User.role == "investisseur").all()
+    investors = db.query(User).options(
+        selectinload(User.verification).defer(Verification.proof)
+    ).filter(User.role == "investisseur").all()
     return [
         {
             "id": u.id,
             "email": u.email,
             "full_name": u.full_name,
             "investor_status": u.investor_status,
+            "verification": verification_info(u, u.verification),
             "organization": u.organization,
             "is_mre": u.is_mre,
             "created_at": u.created_at.isoformat() if u.created_at else None
@@ -176,13 +182,19 @@ def validate_investor(
     db: Session = Depends(get_db),
     admin: User = Depends(get_current_admin)
 ):
-    investor = db.query(User).filter(User.id == investor_id, User.role == "investisseur").first()
+    investor = db.query(User).filter(User.id == investor_id, User.role == "investisseur").with_for_update().first()
     if not investor:
         raise HTTPException(status_code=404, detail="Investisseur introuvable")
 
     if data.status not in ("validated", "rejected"):
         raise HTTPException(status_code=400, detail="Statut invalide")
 
+    proof = db.get(Verification, investor.id, options=[defer(Verification.proof)])
+    if not proof or proof.revision != data.revision or investor.investor_status != "pending":
+        raise HTTPException(409, "Dossier absent, remplacé ou déjà traité.")
+    if not 3 <= len(data.notes.strip()) <= 1000:
+        raise HTTPException(400, "Indiquez un motif de 3 à 1 000 caractères.")
+    proof.reason = data.notes.strip()
     investor.investor_status = data.status
 
     db.add(AuditLog(
@@ -190,7 +202,7 @@ def validate_investor(
         action=f"investor_{data.status}",
         entity_type="user",
         entity_id=investor.id,
-        details_json=json.dumps({"notes": data.notes})
+        details_json=json.dumps({"revision": data.revision, "notes": proof.reason})
     ))
 
     db.commit()

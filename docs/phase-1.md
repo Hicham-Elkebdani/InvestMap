@@ -25,3 +25,7 @@ Le menu du compte ouvre le profil personnel. Seuls le nom, l’adresse de contac
 | Examiner les justificatifs, décider des accès, modérer et lire l’audit | Non | Non | Non | Oui |
 
 La vérification porte sur le rôle enregistré en base et le propriétaire de la ressource demandée. Un identifiant fourni dans une URL ne vaut jamais autorisation.
+
+## F04 — Validation des investisseurs
+
+Dans Mon profil, l’investisseur dépose ses pièces réunies dans un seul PDF non chiffré de 5 Mo maximum. PostgreSQL conserve le dernier dossier dans une table privée du schéma investmap. Le navigateur le télécharge uniquement après authentification, sans lien public. La décision administrative porte sur la révision examinée et comporte un motif visible du demandeur. En cas de refus, une nouvelle soumission remplace le fichier et remet le dossier en attente. Le journal conserve les décisions sans le contenu des pièces.
