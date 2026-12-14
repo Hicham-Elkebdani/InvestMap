@@ -7,3 +7,4 @@ supabase/.branches/
 __pycache__/
 .pytest_cache/
 *.pyc
+storage/project-images/covers/

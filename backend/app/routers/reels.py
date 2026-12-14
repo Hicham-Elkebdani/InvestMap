@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from sqlalchemy.orm import Session
 from app.services.permissions import can_manage
 from app.database import get_db
+from app.services.permissions import require_active
 from app.models.user import User
 from app.models.project import Project
 from app.models.reel import Reel
@@ -90,6 +91,7 @@ async def upload_reel(
         raise HTTPException(status_code=403, detail="Seul le porteur du projet peut ajouter un Reel.")
 
     # Validation du type et extension
+    require_active(project)
     filename = file.filename.lower()
     if not (filename.endswith(".mp4") or filename.endswith(".mov") or file.content_type in ("video/mp4", "video/quicktime")):
         raise HTTPException(status_code=400, detail="Seuls les fichiers vidéo MP4/MOV verticaux sont acceptés.")
@@ -167,6 +169,7 @@ def submit_reel(
     if not can_manage(current_user, reel.project):
         raise HTTPException(status_code=403, detail="Seul le porteur peut soumettre son Reel.")
 
+    require_active(reel.project)
     reel.status = "submitted"
     reel.admin_notes = None
     db.commit()

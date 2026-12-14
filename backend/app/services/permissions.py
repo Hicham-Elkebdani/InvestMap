@@ -28,6 +28,11 @@ def published_dossier(db, user, project):
     return version
 
 
+def require_active(project):
+    if project.status == "withdrawn":
+        raise HTTPException(409, "Ce projet est archivé.")
+
+
 def can_manage(user, resource):
     if not user or not resource:
         return False

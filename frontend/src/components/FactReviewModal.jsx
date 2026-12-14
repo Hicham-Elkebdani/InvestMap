@@ -9,6 +9,8 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
   const questions = version?.clarification_questions || [];
 
   const [formData, setFormData] = useState({
+    title: project.title,
+    city: project.city || '',
     summary: version?.summary || '',
     detailed_description: version?.detailed_description || '',
     team_description: version?.team_description || '',
@@ -34,7 +36,7 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
         await api.submitProject(project.id);
       }
 
-      if (onRefresh) onRefresh();
+      if (onRefresh) await onRefresh();
       onClose();
     } catch (err) {
       setError(err.message);
@@ -149,6 +151,12 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
             </h4>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {Object.entries({ title: 'Nom du projet', city: 'Ville', sector: 'Secteur', stage: 'Stade' }).map(([key, label]) => (
+                <label key={key} className="text-xs font-medium text-slate-700">{label}
+                  <input className="mt-1 w-full border rounded-xl px-3 py-2" maxLength={180}
+                    value={formData[key]} onChange={e => setFormData({ ...formData, [key]: e.target.value })} />
+                </label>
+              ))}
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Montant recherché (DH)</label>
                 <input
@@ -174,6 +182,7 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
                   <option value="Tanger-Tétouan-Al Hoceïma">Tanger-Tétouan-Al Hoceïma</option>
                   <option value="Drâa-Tafilalet">Drâa-Tafilalet</option>
                   <option value="Oriental">Oriental</option>
+                  {['Béni Mellal-Khénifra', 'Guelmim-Oued Noun', 'Laâyoune-Sakia El Hamra', 'Dakhla-Oued Ed-Dahab'].map(region => <option key={region}>{region}</option>)}
                 </select>
               </div>
             </div>

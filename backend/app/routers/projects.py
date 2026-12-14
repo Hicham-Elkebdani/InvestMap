@@ -2,7 +2,11 @@ import json
 import uuid
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
+from fastapi import File, UploadFile
+from fastapi.responses import FileResponse, RedirectResponse
+from app.services.project_images import save_cover
+from app.services.permissions import require_active
 from sqlalchemy.orm import Session, selectinload, joinedload
 from app.config import settings
 from app.services import supabase
@@ -20,19 +24,33 @@ from app.routers.auth import get_current_user, get_optional_current_user
 
 router = APIRouter(prefix="/projects", tags=["Projets"])
 
-class CreateProjectRequest(BaseModel):
+class ProjectFields(BaseModel):
+    @field_validator("title", "sector", "region", "stage", "city", check_fields=False)
+    @classmethod
+    def clean_text(cls, value, info):
+        if value is None:
+            return None
+        value = value.strip()
+        if (not value and info.field_name != "city") or len(value) > 180:
+            raise ValueError("Champ vide ou trop long.")
+        return value
+
+
+class CreateProjectRequest(ProjectFields):
     title: str
     sector: str
     region: str
     city: Optional[str] = None
     stage: Optional[str] = "Prototype / MVP"
-    target_amount_dh: Optional[float] = 0.0
+    target_amount_dh: float = Field(0, ge=0, allow_inf_nan=False)
 
-class UpdateVersionRequest(BaseModel):
+class UpdateVersionRequest(ProjectFields):
+    title: Optional[str] = None
+    city: Optional[str] = None
     summary: Optional[str] = None
     detailed_description: Optional[str] = None
     team_description: Optional[str] = None
-    target_amount_dh: Optional[float] = None
+    target_amount_dh: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
     stage: Optional[str] = None
     sector: Optional[str] = None
     region: Optional[str] = None
@@ -50,7 +68,14 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session)
     doc = max((d for d in project.documents if current_version and d.version_id == current_version.id),
               key=lambda d: d.created_at, default=None)
     image = project.image_url
-    if settings.INVESTMAP_SUPABASE and image and image.startswith("project-images/"):
+    if image and image.startswith("project-images/covers/"):
+        if project.status == "published":
+            image = f"/api/projects/{project.id}/cover"
+        elif settings.INVESTMAP_SUPABASE and can_edit:
+            image = supabase.signed_url(image, "project-images", 900)
+        else:
+            image = None
+    elif settings.INVESTMAP_SUPABASE and image and image.startswith("project-images/"):
         image = supabase.signed_url(image, "project-images", 900) if is_authorized else None
 
     return {
@@ -104,6 +129,7 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session)
 
 @router.get("")
 def list_projects(
+    mine: bool = False,
     region: Optional[str] = Query(None),
     sector: Optional[str] = Query(None),
     stage: Optional[str] = Query(None),
@@ -124,6 +150,12 @@ def list_projects(
     # Les investisseurs et visiteurs publics ne voient QUE les projets publiés.
     # Les porteurs voient les projets publiés + leurs propres projets.
     # Les admins voient tout.
+    if mine:
+        if not current_user or current_user.role != "porteur":
+            raise HTTPException(403, "Espace porteur requis.")
+        query = query.filter(Project.owner_id == current_user.id)
+    else:
+        query = query.filter(Project.status != "withdrawn")
     if not current_user or current_user.role not in ("porteur", "admin"):
         query = query.filter(Project.status == "published")
     elif current_user.role == "porteur":
@@ -258,6 +290,10 @@ def update_project_version(
     if not version:
         raise HTTPException(status_code=404, detail="Version introuvable")
 
+    require_active(project)
+    for key in ("title", "city", "sector", "region"):
+        if getattr(data, key) is not None:
+            setattr(project, key, getattr(data, key))
     if version.status == "published":
         # Créer un nouveau brouillon si modification après publication (Critère 6)
         new_version_num = version.version_number + 1
@@ -318,6 +354,7 @@ def submit_project_for_validation(
     if not version:
         raise HTTPException(status_code=404, detail="Version introuvable")
 
+    require_active(project)
     project.status = "submitted"
     version.status = "submitted"
 
@@ -332,3 +369,43 @@ def submit_project_for_validation(
     db.commit()
     db.refresh(project)
     return project_to_dict(project, current_user, db)
+
+
+def managed_project(db, project_id, user):
+    project = db.query(Project).filter_by(id=project_id).with_for_update().first()
+    if not project:
+        raise HTTPException(404, "Projet introuvable.")
+    if not can_manage(user, project):
+        raise HTTPException(403, "Action non autorisée.")
+    require_active(project)
+    return project
+
+
+@router.post("/{project_id}/archive")
+def archive(project_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    project = managed_project(db, project_id, user)
+    project.status = "withdrawn"
+    db.add(AuditLog(actor_id=user.id, action="project_archived", entity_type="project", entity_id=project.id))
+    db.commit()
+    return {"status": "withdrawn"}
+
+
+@router.post("/{project_id}/cover")
+def upload_cover(project_id: str, file: UploadFile = File(), db: Session = Depends(get_db),
+                 user: User = Depends(get_current_user)):
+    project = managed_project(db, project_id, user)
+    project.image_url = save_cover(file.file.read(5 * 1024 * 1024 + 1))
+    db.add(AuditLog(actor_id=user.id, action="cover_updated", entity_type="project", entity_id=project.id))
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/{project_id}/cover")
+def public_cover(project_id: str, db: Session = Depends(get_db)):
+    project = db.get(Project, project_id)
+    if not project or project.status != "published" or not (project.image_url or "").startswith("project-images/covers/"):
+        raise HTTPException(404, "Image indisponible.")
+    headers = {"Cache-Control": "no-store"}
+    if settings.INVESTMAP_SUPABASE:
+        return RedirectResponse(supabase.signed_url(project.image_url, "project-images"), headers=headers)
+    return FileResponse(settings.STORAGE_PATH / project.image_url, media_type="image/jpeg", headers=headers)

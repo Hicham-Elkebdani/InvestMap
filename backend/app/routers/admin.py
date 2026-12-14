@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session, selectinload, defer
 from app.models.user import Verification
 from app.routers.profile import verification_info
 from app.database import get_db
+from app.services.permissions import require_active
 from app.models.user import User
 from app.models.project import Project
 from app.models.version import ProjectVersion
@@ -63,6 +64,7 @@ def review_project(
     if not project:
         raise HTTPException(status_code=404, detail="Projet introuvable")
 
+    require_active(project)
     version = db.query(ProjectVersion).filter(ProjectVersion.id == project.current_version_id).first()
     if not version:
         raise HTTPException(status_code=404, detail="Version introuvable")

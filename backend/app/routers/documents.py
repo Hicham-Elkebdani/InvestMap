@@ -8,6 +8,7 @@ from app.config import settings
 from sqlalchemy.orm import Session
 from app.services.permissions import can_manage
 from app.database import get_db
+from app.services.permissions import require_active
 from app.models.user import User
 from app.models.project import Project
 from app.models.document import Document
@@ -34,6 +35,7 @@ async def upload_document(
     if not can_manage(current_user, project):
         raise HTTPException(status_code=403, detail="Seul le porteur peut importer un document pour ce projet.")
 
+    require_active(project)
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Seuls les fichiers PDF sont acceptés.")
 
@@ -116,6 +118,7 @@ def reprocess_document(
         raise HTTPException(status_code=403, detail="Non autorisé à relancer le traitement")
 
     pipeline = PDFProcessingPipeline(db)
+    require_active(project)
     result = pipeline.process_document(doc.id, doc.version_id)
     return {"status": "reprocessed", "result": result}
 

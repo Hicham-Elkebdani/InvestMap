@@ -9,6 +9,7 @@ const photographs = {
 
 export function projectImage(project) {
   if (project?.image_url?.includes('/storage/v1/object/sign/project-images/')) return project.image_url;
+  if (project?.image_url?.startsWith('/api/projects/')) return project.image_url;
   const title = (project?.title || '').toLowerCase();
   if (title.includes('smartdrop')) return photographs.smartdrop;
   if (title.includes('solar')) return photographs.atlas_solar;

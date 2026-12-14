@@ -13,6 +13,7 @@ import HomePage from './components/HomePage';
 import ProjectAnalytics from './components/ProjectAnalytics';
 import { projectImage, projectImageFallback } from './projectImages';
 import ContactModal from './components/ContactModal';
+import ProjectActions from './components/ProjectActions';
 import FactReviewModal from './components/FactReviewModal';
 import { api, downloadProof, getStoredToken } from './api';
 import { 
@@ -490,6 +491,15 @@ export default function App() {
   // ==========================================
   // VUE 4 : TABLEAU DE BORD PORTEUR
   // ==========================================
+  const [owned, setOwned] = useState([]);
+  async function refreshPortfolio() {
+    const [mine, catalogue] = await Promise.all([api.getProjects({ mine: true }), api.getProjects()]);
+    setOwned(mine);
+    setAllProjects(catalogue);
+    setTotalProjects(catalogue.length);
+    await Promise.all([loadProjects(), loadReels()]);
+  }
+
   const [porteurRequests, setPorteurRequests] = useState([]);
   const [newProjectTitle, setNewProjectTitle] = useState('');
   const [newProjectRegion, setNewProjectRegion] = useState('Fès-Meknès');
@@ -499,9 +509,10 @@ export default function App() {
 
   useEffect(() => {
     if (currentUser?.role === 'porteur') {
+      api.getProjects({ mine: true }).then(setOwned).catch(err => alert(err.message));
       api.getMyContactRequests().then(setPorteurRequests).catch(() => {});
     }
-  }, [currentUser?.role]);
+  }, [currentUser?.id, currentView]);
 
   const handleCreateNewProject = async (e) => {
     e.preventDefault();
@@ -515,8 +526,7 @@ export default function App() {
         target_amount_dh: 500000.0
       });
       setNewProjectTitle('');
-      loadProjects();
-      api.getProjects({}).then(data => { setAllProjects(data); setTotalProjects(data.length); }).catch(() => {});
+      await refreshPortfolio();
       setSelectedProject(created);
       alert(`Projet '${created.title}' créé ! Vous pouvez maintenant y déposer votre Pitch Deck PDF.`);
     } catch (err) {
@@ -531,7 +541,7 @@ export default function App() {
     setUploadingDocProjId(projectId);
     try {
       await api.uploadDocument(projectId, file);
-      await loadProjects();
+      await refreshPortfolio();
       const updated = await api.getProject(projectId);
       setSelectedProject(updated);
       setFactReviewModalOpen(true);
@@ -718,7 +728,12 @@ export default function App() {
             Mes Projets Déposés
           </h3>
 
-          {projects.filter(p => p.owner_id === currentUser.id).map((proj) => {
+          {owned.map((proj) => {
+            if (proj.status === 'withdrawn') return (
+              <div key={proj.id} className="rounded-2xl border border-slate-200 px-6 py-4 text-sm text-slate-600">
+                <strong>{proj.title}</strong> · Archivé
+              </div>
+            );
             const version = proj.current_version;
             const hasDoc = !!proj.document;
             const isProcessing = uploadingDocProjId === proj.id;
@@ -743,6 +758,7 @@ export default function App() {
                   </span>
                 </div>
 
+                <ProjectActions project={proj} refresh={refreshPortfolio} />
                 <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <span className="text-xs font-bold text-slate-700 block">Dossier Business Plan / Pitch Deck</span>
@@ -764,7 +780,6 @@ export default function App() {
                       />
                     </label>
 
-                    {hasDoc && (
                       <button
                         onClick={() => {
                           setSelectedProject(proj);
@@ -772,9 +787,8 @@ export default function App() {
                         }}
                         className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-xl transition cursor-pointer"
                       >
-                        Revoir la fiche IA
+                        Modifier la fiche
                       </button>
-                    )}
                   </div>
                 </div>
 
@@ -798,7 +812,7 @@ export default function App() {
         <FactReviewModal
           project={selectedProject}
           onClose={() => setFactReviewModalOpen(false)}
-          onRefresh={() => loadProjects()}
+          onRefresh={refreshPortfolio}
         />
       )}
     </div>

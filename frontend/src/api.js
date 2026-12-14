@@ -141,6 +141,7 @@ export const api = {
     const query = new URLSearchParams();
     if (filters.region) query.append('region', filters.region);
     if (filters.sector) query.append('sector', filters.sector);
+    if (filters.mine) query.set('mine', 'true');
     if (filters.stage) query.append('stage', filters.stage);
     if (filters.min_amount) query.append('min_amount', filters.min_amount);
     if (filters.max_amount) query.append('max_amount', filters.max_amount);
