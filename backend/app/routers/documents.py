@@ -2,7 +2,7 @@ import json
 import uuid
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response
 from app.services import supabase
 from app.config import settings
 from sqlalchemy.orm import Session
@@ -12,7 +12,7 @@ from app.models.user import User
 from app.models.project import Project
 from app.models.document import Document
 from app.models.version import ProjectVersion
-from app.models.authorization import InvestorAuthorization
+from app.services.permissions import published_dossier
 from app.models.audit_log import AuditLog
 from app.services.storage import storage_service
 from app.services.pdf_processor import PDFProcessingPipeline
@@ -128,12 +128,8 @@ def accessible_document(db: Session, user: User, document_id: str):
         raise HTTPException(404, "Projet introuvable")
     if can_manage(user, project):
         return doc
-    if user.role == "investisseur" and user.investor_status == "validated" and project.status == "published":
-        latest = db.query(ProjectVersion).filter_by(project_id=project.id, status="published").order_by(
-            ProjectVersion.version_number.desc()).first()
-        if latest and doc.version_id == latest.id and db.query(InvestorAuthorization).filter_by(
-                investor_id=user.id, project_id=project.id, status="granted").first():
-            return doc
+    if published_dossier(db, user, project).id == doc.version_id:
+        return doc
     raise HTTPException(403, "Accès refusé à cette version du dossier.")
 
 
@@ -160,21 +156,23 @@ def download_document(
     return FileResponse(
         path=str(file_path),
         filename=doc.file_name,
-        media_type="application/pdf"
+        media_type="application/pdf", headers={"Cache-Control": "private, no-store"}
     )
 
 @router.get("/{document_id}/signed-link")
 def get_signed_download_link(
     document_id: str,
+    response: Response,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
     doc = accessible_document(db, current_user, document_id)
+    response.headers["Cache-Control"] = "private, no-store"
     if settings.INVESTMAP_SUPABASE:
         return {"download_url": supabase.signed_url(doc.file_path, "documents"), "expires_in_seconds": 120}
 
-    token = storage_service.generate_signed_token(document_id, "document", current_user.id, expires_in_seconds=3600)
+    token = storage_service.generate_signed_token(document_id, "document", current_user.id, expires_in_seconds=120)
     return {
         "download_url": f"/api/documents/{document_id}/download?token={token}",
-        "expires_in_seconds": 3600
+        "expires_in_seconds": 120
     }

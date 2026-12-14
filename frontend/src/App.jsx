@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { RequestAccess, ManageAccess } from './components/Access';
 import Profile from './components/Profile';
 import Navbar from './components/Navbar';
 import ProjectCard, { formatDirhams } from './components/ProjectCard';
@@ -423,6 +424,10 @@ export default function App() {
               </div>
             )}
 
+            {selectedProject.has_document && !selectedProject.is_authorized && (
+              <RequestAccess project={selectedProject} user={currentUser} onRefresh={handleSelectProject}
+                onProfile={() => currentUser ? setCurrentView('profile') : handleOpenAuth('login')} />
+            )}
             {/* Certified Document */}
             {selectedProject.document && (
               <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs flex items-center justify-between gap-4">
@@ -902,6 +907,7 @@ export default function App() {
       </div>
 
       <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-4">
+        <ManageAccess />
         <h3 className="font-bold text-sm text-slate-900 uppercase tracking-wider">
           Validation des Profils Investisseurs
         </h3>
