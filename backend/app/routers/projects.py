@@ -10,6 +10,7 @@ from app.services.versions import (managed_project, working_copy, listing, curre
 from app.services.project_images import save_cover
 from app.services.storage import storage_service
 from app.services.agents.reader import diagnostics
+from app.services.agents.synthesis import synthesize
 from sqlalchemy.orm import Session, selectinload, joinedload
 from app.config import settings
 from app.services import supabase
@@ -68,6 +69,7 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session,
     if current_user and current_user.role == "investisseur":
         access = next((a.status for a in project.authorizations if a.investor_id == current_user.id), None)
     is_authorized = can_edit or investor_access(current_user, project, access)
+    facts = json.loads(current_version.extracted_facts or "{}") if current_version and is_authorized else {}
     history = []
     if can_edit:
         for event in transitions(db, project):
@@ -123,7 +125,8 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session,
             "stage": current_version.stage,
             "status": current_version.status,
             "admin_notes": current_version.admin_notes if can_edit else None,
-            "extracted_facts": json.loads(current_version.extracted_facts or "{}") if is_authorized else {},
+            "extracted_facts": facts,
+            "synthesis": synthesize(facts) if facts and can_edit else None,
             "missing_fields": json.loads(current_version.missing_fields or "[]") if can_edit else [],
             "clarification_questions": json.loads(current_version.clarification_questions or "[]") if can_edit else []
         } if current_version else None,

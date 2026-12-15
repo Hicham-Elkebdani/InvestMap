@@ -4,6 +4,7 @@ import { api } from '../api';
 
 export default function FactReviewModal({ project, onClose, onRefresh }) {
   const version = project.current_version;
+  const synthesis = version?.synthesis;
   const facts = version?.extracted_facts || {};
   const missing = version?.missing_fields || [];
   const questions = version?.clarification_questions || [];
@@ -93,6 +94,24 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
             </div>
             {missing.length > 0 && <p className="text-xs text-amber-900">À vérifier · {missing.map(m => m.label).join(', ')}</p>}
           </section>
+
+          {synthesis && <details className="bg-slate-50 rounded-xl p-4 text-xs space-y-3">
+            <summary className="font-bold text-slate-800 cursor-pointer">Synthèse proposée et sources</summary>
+            {Object.entries({ Résumé: { text: synthesis.summary, keys: synthesis.summary_keys }, ...synthesis.sections })
+              .map(([label, row]) => <div key={label}>
+                <h5 className="font-semibold">{label}</h5>
+                <p className="break-words">{row.text}</p>
+                {row.keys.map(key => <span className="inline-block mr-3 text-emerald-800" key={key}>
+                  {facts[key].label} · {facts[key].document_name} · p. {facts[key].source_page}
+                </span>)}
+              </div>)}
+            <button type="button" className="text-emerald-800 underline font-semibold" onClick={() => {
+              if (window.confirm('Remplacer le résumé, la description et la présentation de l’équipe par cette proposition ?')) {
+                setFormData({ ...formData, summary: synthesis.summary, detailed_description: synthesis.detailed_description,
+                  team_description: synthesis.team_description });
+              }
+            }}>Utiliser cette proposition dans la fiche</button>
+          </details>}
 
           {/* Audit & Questions if any */}
           {questions.length > 0 && (

@@ -101,3 +101,31 @@ def test_amount_without_label_is_not_a_funding_request():
     facts = extract([("a", "a.pdf", {"1": "Financement recherché | environ 1,5 MDH"})])
     assert facts["target_amount_dh"]["value"] == 1500000
     assert facts["target_amount_dh"]["status"] == "uncertain"
+
+
+def test_logistics_summary_only_uses_sourced_numbers():
+    import re
+    from app.services.agents.extractor import extract
+    from app.services.agents.synthesis import synthesize
+    facts = extract(logistics())
+    result = synthesize(facts)
+    text = result["summary"] + result["detailed_description"]
+    assert "SmartDrop" not in text and "eau" not in text and "40%" not in text
+    assert "900 000 DH" in result["summary"]
+    assert result["sections"]["Concurrence"] == {"text": "À compléter", "keys": []}
+    assert set(re.findall(r"\d+", text)) <= set(re.findall(r"\d+", logistics()[0][2]["2"]))
+    assert "target_amount_dh" in result["summary_keys"]
+    facts["target_amount_dh"]["status"] = "uncertain"
+    assert "900 000" not in synthesize(facts)["summary"]
+
+
+def test_suggestions_preserve_manual_corrections():
+    from types import SimpleNamespace
+    from app.services.agents.extractor import extract
+    from app.services.agents.synthesis import synthesize, update_suggestions
+    version = SimpleNamespace(summary="Texte du porteur", detailed_description="", team_description="")
+    facts = extract(logistics())
+    update_suggestions(version, {}, synthesize(facts))
+    assert version.summary == "Texte du porteur" and "900 000" in version.detailed_description
+    update_suggestions(version, facts, synthesize({}))
+    assert "900 000" not in version.detailed_description

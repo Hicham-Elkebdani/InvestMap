@@ -1,5 +1,6 @@
 import json
 from app.services.agents.extractor import LABELS, extract
+from app.services.agents.synthesis import synthesize, update_suggestions
 from typing import Dict, Any, List
 from pathlib import Path
 from app.services.agents.reader import read_document, page_text, diagnostics
@@ -70,19 +71,27 @@ class PDFProcessingPipeline:
                     pages[n] = pages.get(n, "") + passage.content + "\n"
             sources.append((doc.id, doc.file_name, pages))
         facts = extract(sources)
+        synthesis = synthesize(facts)
         missing = [dict(field=k, label=label, issue="À confirmer" if k in facts else "Non renseigné")
                    for k, label in LABELS.items() if facts.get(k, {}).get("status") != "sourced"]
         questions = [f"Pouvez-vous préciser le champ « {item['label']} » ?" for item in missing]
         if prepare and version.status == "draft":
+            old = json.loads(version.extracted_facts or "{}")
+            update_suggestions(version, old, synthesis)
             version.extracted_facts = json.dumps(facts, ensure_ascii=False)
             version.missing_fields = json.dumps(missing, ensure_ascii=False)
             version.clarification_questions = json.dumps(questions, ensure_ascii=False)
             for key in ("target_amount_dh", "stage", "region", "sector"):
                 fact = facts.get(key)
-                if fact and fact["status"] == "sourced":
+                was_generated = key in old and old[key]["value"] == getattr(version, key)
+                if key in old and not was_generated:
+                    continue
+                if key == "target_amount_dh" and was_generated and (not fact or fact["status"] != "sourced"):
+                    version.target_amount_dh = 0
+                elif fact and fact["status"] == "sourced":
                     setattr(version, key, fact["value"])
             self.db.flush()
-        return dict(facts=facts, missing_fields=missing, clarification_questions=questions)
+        return dict(facts=facts, synthesis=synthesis, missing_fields=missing, clarification_questions=questions)
 
     @staticmethod
     def _chunk_text(text: str, max_chars: int = 1200, overlap_words: int = 25) -> List[str]:
