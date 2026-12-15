@@ -1,20 +1,54 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Download, FileUp } from 'lucide-react';
 import { api, accountRequest } from '../api';
 
 export default function ProjectDocuments({ project, refresh, onEdit }) {
   const [busy, setBusy] = useState(false);
+  const [tracking, setTracking] = useState(false);
+  const [live, setLive] = useState(null);
+  const report = live || project.processing;
+
+  useEffect(() => {
+    if (!refresh || (!tracking && project.processing?.status !== 'running')) return;
+    let stopped = false;
+    let timer;
+    async function poll() {
+      try {
+        const result = await accountRequest('/documents/progress/' + project.id);
+        if (stopped) return;
+        if (result.status === 'running') setLive(result);
+        else if (!tracking) {
+          setLive(result);
+          return;
+        }
+      } catch {
+        // Une interruption du suivi ne doit pas annuler le dépôt.
+      }
+      if (!stopped) timer = setTimeout(poll, 900);
+    }
+    timer = setTimeout(poll, 350);
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [tracking, project.id, project.processing?.status, refresh]);
+
   const [error, setError] = useState('');
   const files = project.documents || [];
   const history = project.document_history || [];
   if (!refresh && !files.length) return null;
 
-  async function act(action) {
+  async function act(action, track = true) {
+    if (track) { setLive(null); setTracking(true); }
     setBusy(true);
     setError('');
     try { await action(); }
     catch (err) { setError(err.message); }
-    finally { setBusy(false); }
+    finally {
+      if (track) {
+        setTracking(false);
+        try { setLive(await accountRequest('/documents/progress/' + project.id)); }
+        catch { setLive(null); }
+      }
+      setBusy(false);
+    }
   }
 
   function upload(doc) {
@@ -37,16 +71,28 @@ export default function ProjectDocuments({ project, refresh, onEdit }) {
     return <div key={doc.id} className="flex flex-wrap gap-3 items-center border-t border-slate-200 py-3">
       <div className="flex-1 min-w-32 break-all">
         <strong>{doc.file_name}</strong>
+        {doc.reading?.length > 0 && <details className="my-1 break-normal">
+          <summary className="cursor-pointer text-emerald-800">Lecture des pages · {doc.reading.filter(p => p.warning).length} à vérifier</summary>
+          {doc.reading.map(p => <p key={p.page} className={p.warning ? 'text-amber-900' : ''}>
+            Page {p.page} · {p.method === 'ocr' ? 'OCR' : 'Texte'} · {p.warning || p.sections.join(' · ')}
+            {p.tables > 0 && ' · ' + p.tables + ' lignes de tableau'}
+          </p>)}
+        </details>}
         <div className="text-slate-600">{doc.page_count} p. · {new Date(doc.created_at).toLocaleDateString('fr-FR')}
           {archived && ' · ' + ({ removed: 'Retiré', replaced: 'Remplacé', failed: 'Échec' }[doc.processing_status] || 'Ancienne version')}
         </div>
       </div>
       <button disabled={busy} className="inline-flex items-center gap-1 font-semibold"
-        onClick={() => act(async () => window.location.assign(await api.documentLink(doc.id)))}>
+        onClick={() => act(async () => window.location.assign(await api.documentLink(doc.id)), false)}>
         <Download size={15} /> Télécharger
       </button>
       {refresh && !archived && <>
         {upload(doc)}
+        <button disabled={busy} className="font-semibold text-emerald-800" onClick={() => act(async () => {
+          await api.reprocessDocument(doc.id);
+          await refresh();
+          onEdit(await api.getProject(project.id));
+        })}>{project.current_version?.status === 'published' ? 'Analyser dans un brouillon' : 'Relancer'}</button>
         <button className="text-red-800" disabled={busy} onClick={() => {
           if (window.confirm('Retirer ce PDF du dossier en préparation ? Il restera dans votre historique.')) {
             act(async () => {
@@ -64,7 +110,16 @@ export default function ProjectDocuments({ project, refresh, onEdit }) {
       <h4 className="font-bold text-sm">Documents du projet ({files.length})</h4>
       {refresh && upload(null)}
     </div>
-    {busy && <p role="status">Traitement en cours…</p>}
+    {tracking && !live && <p role="status">Traitement en cours…</p>}
+    {report && report.status !== 'idle' && (!tracking || live) &&
+      <div role="status" className="rounded-xl bg-slate-50 p-3 space-y-1">
+        <strong>{{ running: 'Analyse en cours', completed: 'Analyse terminée', failed: 'Échec de l’analyse' }[report.status]}</strong>
+        <ol>{report.steps.map(step => <li key={step.name}>
+          {step.name} · {step.result || (step.status === 'failed' ? 'Échec' : 'En cours…')}
+          {step.attempts > 1 && ' · ' + step.attempts + ' essais'}
+        </li>)}</ol>
+        {report.error && report.error !== error && <p className="text-red-800">{report.error}</p>}
+      </div>}
     {error && <p className="text-red-800" role="alert">{error}</p>}
     {files.map(doc => row(doc))}
     {refresh && history.length > 0 && <details>

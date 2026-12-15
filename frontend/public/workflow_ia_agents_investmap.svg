@@ -74,19 +74,19 @@
 			<text x="1043.91455078125" y="1722" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 13px;fill: rgb(86%,81%,100%); stroke:none;" transform="translate(0,3444) scale(1,-1)">pypdf + OCR</text>
 			<rect x="653" y="1501" width="495" height="104" rx="20" ry="20" style="stroke: rgb(54%,45%,84%); stroke-linecap: butt; stroke-width: 2; fill: rgb(18%,14%,30%); fill-rule: evenodd;"/>
 			<text x="801.319091796875" y="1566.0" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 21px;fill: rgb(86%,81%,100%); stroke:none;" transform="translate(0,3132) scale(1,-1)">Agent 2 - Extraction</text>
-			<text x="722.078369140625" y="1535.0" style="font-family: Arial, sans-serif; font-weight: 400; font-size: 15px;fill: rgb(66%,76%,85%); stroke:none;" transform="translate(0,3070) scale(1,-1)">Faits, montant et sources, avec incertitudes signalées</text>
-			<rect x="1048.87548828125" y="1570" width="87.12451171875" height="26" rx="13" ry="13" style="stroke: rgb(54%,45%,84%); stroke-linecap: butt; stroke-width: 1; fill: rgb(2%,10%,17%); fill-rule: evenodd;"/>
-			<text x="1060.87548828125" y="1578" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 13px;fill: rgb(86%,81%,100%); stroke:none;" transform="translate(0,3156) scale(1,-1)">Qwen3:8b</text>
+			<text x="759.60400390625" y="1535.0" style="font-family: Arial, sans-serif; font-weight: 400; font-size: 15px;fill: rgb(66%,76%,85%); stroke:none;" transform="translate(0,3070) scale(1,-1)">Faits et sources, calcul local des montants</text>
+			<rect x="1054.66455078125" y="1570" width="81.33544921875" height="26" rx="13" ry="13" style="stroke: rgb(54%,45%,84%); stroke-linecap: butt; stroke-width: 1; fill: rgb(2%,10%,17%); fill-rule: evenodd;"/>
+			<text x="1066.66455078125" y="1578" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 13px;fill: rgb(86%,81%,100%); stroke:none;" transform="translate(0,3156) scale(1,-1)">API Groq</text>
 			<rect x="653" y="1357" width="495" height="104" rx="20" ry="20" style="stroke: rgb(54%,45%,84%); stroke-linecap: butt; stroke-width: 2; fill: rgb(18%,14%,30%); fill-rule: evenodd;"/>
 			<text x="805.9794921875" y="1422.0" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 21px;fill: rgb(86%,81%,100%); stroke:none;" transform="translate(0,2844) scale(1,-1)">Agent 3 - Synthèse</text>
-			<text x="732.921875" y="1391.0" style="font-family: Arial, sans-serif; font-weight: 400; font-size: 15px;fill: rgb(66%,76%,85%); stroke:none;" transform="translate(0,2782) scale(1,-1)">Résumé court et description sans chiffres inventés</text>
-			<rect x="1048.87548828125" y="1426" width="87.12451171875" height="26" rx="13" ry="13" style="stroke: rgb(54%,45%,84%); stroke-linecap: butt; stroke-width: 1; fill: rgb(2%,10%,17%); fill-rule: evenodd;"/>
-			<text x="1060.87548828125" y="1434" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 13px;fill: rgb(86%,81%,100%); stroke:none;" transform="translate(0,2868) scale(1,-1)">Qwen3:8b</text>
+			<text x="750.4267578125" y="1391.0" style="font-family: Arial, sans-serif; font-weight: 400; font-size: 15px;fill: rgb(66%,76%,85%); stroke:none;" transform="translate(0,2782) scale(1,-1)">Groq sélectionne les faits sourcés du résumé</text>
+			<rect x="1054.66455078125" y="1426" width="81.33544921875" height="26" rx="13" ry="13" style="stroke: rgb(54%,45%,84%); stroke-linecap: butt; stroke-width: 1; fill: rgb(2%,10%,17%); fill-rule: evenodd;"/>
+			<text x="1066.66455078125" y="1434" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 13px;fill: rgb(86%,81%,100%); stroke:none;" transform="translate(0,2868) scale(1,-1)">API Groq</text>
 			<rect x="653" y="1213" width="495" height="104" rx="20" ry="20" style="stroke: rgb(54%,45%,84%); stroke-linecap: butt; stroke-width: 2; fill: rgb(18%,14%,30%); fill-rule: evenodd;"/>
 			<text x="809.501708984375" y="1278.0" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 21px;fill: rgb(86%,81%,100%); stroke:none;" transform="translate(0,2556) scale(1,-1)">Agent 4 - Contrôle</text>
 			<text x="720.818603515625" y="1247.0" style="font-family: Arial, sans-serif; font-weight: 400; font-size: 15px;fill: rgb(66%,76%,85%); stroke:none;" transform="translate(0,2494) scale(1,-1)">Vérifie les sources et prépare les questions au porteur</text>
-			<rect x="1048.87548828125" y="1282" width="87.12451171875" height="26" rx="13" ry="13" style="stroke: rgb(54%,45%,84%); stroke-linecap: butt; stroke-width: 1; fill: rgb(2%,10%,17%); fill-rule: evenodd;"/>
-			<text x="1060.87548828125" y="1290" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 13px;fill: rgb(86%,81%,100%); stroke:none;" transform="translate(0,2580) scale(1,-1)">Qwen3:8b</text>
+			<rect x="1066.947265625" y="1282" width="69.052734375" height="26" rx="13" ry="13" style="stroke: rgb(54%,45%,84%); stroke-linecap: butt; stroke-width: 1; fill: rgb(2%,10%,17%); fill-rule: evenodd;"/>
+			<text x="1078.947265625" y="1290" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 13px;fill: rgb(86%,81%,100%); stroke:none;" transform="translate(0,2580) scale(1,-1)">Python</text>
 			<path d="M 900,1645 L 900,1615 Z" style="stroke: rgb(54%,45%,84%); stroke-linecap: butt; stroke-width: 2;"/>
 			<polygon points="894 1616, 906 1616, 900 1605" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(54%,45%,84%); fill-rule: evenodd;"/>
 			<path d="M 900,1501 L 900,1471 Z" style="stroke: rgb(54%,45%,84%); stroke-linecap: butt; stroke-width: 2;"/>
@@ -153,10 +153,10 @@
 			<path d="M 900,424 L 900,398 Z" style="stroke: rgb(54%,45%,84%); stroke-linecap: butt; stroke-width: 2;"/>
 			<polygon points="894 399, 906 399, 900 388" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(54%,45%,84%); fill-rule: evenodd;"/>
 			<rect x="653" y="283" width="495" height="105" rx="20" ry="20" style="stroke: rgb(54%,45%,84%); stroke-linecap: butt; stroke-width: 2; fill: rgb(18%,14%,30%); fill-rule: evenodd;"/>
-			<text x="811.82421875" y="349.0" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 21px;fill: rgb(86%,81%,100%); stroke:none;" transform="translate(0,698) scale(1,-1)">Qwen3:8b répond</text>
+			<text x="807.1484375" y="349.0" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 21px;fill: rgb(86%,81%,100%); stroke:none;" transform="translate(0,698) scale(1,-1)">L’assistant répond</text>
 			<text x="770.425537109375" y="317.0" style="font-family: Arial, sans-serif; font-weight: 400; font-size: 15px;fill: rgb(66%,76%,85%); stroke:none;" transform="translate(0,634) scale(1,-1)">Citation vérifiée ou information absente</text>
-			<rect x="1034.4091796875" y="353" width="101.5908203125" height="26" rx="13" ry="13" style="stroke: rgb(54%,45%,84%); stroke-linecap: butt; stroke-width: 1; fill: rgb(2%,10%,17%); fill-rule: evenodd;"/>
-			<text x="1046.4091796875" y="361" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 13px;fill: rgb(86%,81%,100%); stroke:none;" transform="translate(0,722) scale(1,-1)">Ollama local</text>
+			<rect x="1054.66455078125" y="353" width="81.33544921875" height="26" rx="13" ry="13" style="stroke: rgb(54%,45%,84%); stroke-linecap: butt; stroke-width: 1; fill: rgb(2%,10%,17%); fill-rule: evenodd;"/>
+			<text x="1066.66455078125" y="361" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 13px;fill: rgb(86%,81%,100%); stroke:none;" transform="translate(0,722) scale(1,-1)">API Groq</text>
 			<path d="M 581,336 L 653,336 Z" style="stroke: rgb(54%,45%,84%); stroke-linecap: butt; stroke-width: 2;"/>
 			<polygon points="582 342, 582 330, 571 336" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(54%,45%,84%); fill-rule: evenodd;"/>
 			<rect x="76" y="283" width="495" height="105" rx="20" ry="20" style="stroke: rgb(20%,32%,42%); stroke-linecap: butt; stroke-width: 2; fill: rgb(3%,18%,31%); fill-rule: evenodd;"/>
@@ -175,7 +175,7 @@
 			<text x="1332.80712890625" y="208.0" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 21px;fill: rgb(90%,94%,98%); stroke:none;" transform="translate(0,416) scale(1,-1)">Le porteur donne sa réponse</text>
 			<text x="1334.073486328125" y="176.0" style="font-family: Arial, sans-serif; font-weight: 400; font-size: 15px;fill: rgb(66%,76%,85%); stroke:none;" transform="translate(0,352) scale(1,-1)">Il accepte ou refuse la demande de contact</text>
 			<path d="M 76,90 L 1724,90 Z" style="stroke: rgb(20%,32%,42%); stroke-linecap: butt; stroke-width: 1.5;"/>
-			<text x="76" y="60" style="font-family: Arial, sans-serif; font-weight: 400; font-size: 17px;fill: rgb(56%,65%,73%); stroke:none;" transform="translate(0,120) scale(1,-1)">ARCHITECTURE CIBLE : les 4 agents et Qwen3:8b ne sont pas encore intégrés au MVP actuel.</text>
+			<text x="76" y="60" style="font-family: Arial, sans-serif; font-weight: 400; font-size: 17px;fill: rgb(56%,65%,73%); stroke:none;" transform="translate(0,120) scale(1,-1)">La préparation documentaire et l’assistant utilisent la même API Groq. Sans clé, le traitement reste local.</text>
 			<text x="76" y="31" style="font-family: Arial, sans-serif; font-weight: 400; font-size: 17px;fill: rgb(56%,65%,73%); stroke:none;" transform="translate(0,62) scale(1,-1)">Traitement déclenché directement par FastAPI ; aucun Redis, Celery ou Docling dans cette version.</text>
 		</g>
 	</g>

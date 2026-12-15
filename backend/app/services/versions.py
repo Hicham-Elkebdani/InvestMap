@@ -105,8 +105,9 @@ def working_copy(db, project, actor, document_id=None):
         )
         db.add(copy)
         for fact in facts.values():
-            if fact.get("document_id") == doc.id:
-                fact["document_id"] = copy.id
+            for source in [fact, *fact.get("alternatives", [])]:
+                if source.get("document_id") == doc.id:
+                    source["document_id"] = copy.id
         if doc.id == document_id:
             selected = copy
         for passage in doc.passages:

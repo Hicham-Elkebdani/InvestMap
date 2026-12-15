@@ -16,18 +16,10 @@ from app.services.permissions import published_dossier
 from app.models.audit_log import AuditLog
 from app.services.storage import storage_service
 from app.services.pdf_processor import PDFProcessingPipeline
+from app.services.agents.orchestrator import processing, progress
 from app.routers.auth import get_current_user, get_optional_current_user
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
-
-def retire(version, document, status):
-    document.processing_status = status
-    facts = json.loads(version.extracted_facts or "{}")
-    if any(f.get("document_id") in (None, document.id) for f in facts.values()):
-        version.extracted_facts = "{}"
-        version.missing_fields = "[]"
-        version.clarification_questions = "[]"
-
 
 @router.post("/upload", status_code=status.HTTP_201_CREATED)
 def upload_document(project_id: str = Form(...), file: UploadFile = File(...),
@@ -40,24 +32,34 @@ def upload_document(project_id: str = Form(...), file: UploadFile = File(...),
     content = file.file.read(limit + 1)
     if len(content) > limit:
         raise HTTPException(413, "PDF limité à 25 Mo.")
-    pipeline = PDFProcessingPipeline(db)
-    pages = pipeline.read_pages(content)
-    version, old = working_copy(db, project, current_user, replace_id)
-    if old:
-        retire(version, old, "replaced")
-    path, size = storage_service.save_document(content, file.filename, project.id, version.id)
-    document = Document(id=str(uuid.uuid4()), project_id=project.id, version_id=version.id,
-                        file_name=file.filename, file_path=path, file_size_bytes=size)
-    db.add(document)
-    db.flush()
-    result = pipeline.process_document(document.id, version.id, pages=pages,
-                                       prepare=not json.loads(version.extracted_facts or "{}"))
-    db.add(AuditLog(actor_id=current_user.id, action="document_replaced" if old else "document_uploaded_and_processed",
-                    entity_type="document", entity_id=document.id,
-                    details_json=json.dumps({"version": version.id, "replaces": replace_id, "pages": len(pages)})))
-    db.commit()
+    with processing(db, project_id, current_user.id) as run:
+        pipeline = PDFProcessingPipeline(db, run)
+        pages = pipeline.read(content)
+        version, old = working_copy(db, project, current_user, replace_id)
+        if old:
+            old.processing_status = "replaced"
+        document = Document(id=str(uuid.uuid4()), project_id=project.id, version_id=version.id,
+                            file_name=file.filename, file_path="", file_size_bytes=len(content))
+        db.add(document)
+        db.flush()
+        result = pipeline.process_document(document.id, version.id, pages=pages)
+        # Écrire le fichier une fois, après les quatre étapes et hors des tentatives.
+        document.file_path, document.file_size_bytes = storage_service.save_document(
+            content, file.filename, project.id, version.id)
+        db.add(AuditLog(actor_id=current_user.id, action="document_replaced" if old else "document_uploaded_and_processed",
+                        entity_type="document", entity_id=document.id,
+                        details_json=json.dumps({"version": version.id, "replaces": replace_id, "pages": len(pages)})))
     return {"document_id": document.id, "file_name": document.file_name, "processing_status": "completed",
             "page_count": len(pages), "pipeline_result": result}
+
+
+@router.get("/progress/{project_id}")
+def processing_progress(project_id: str, response: Response, db: Session = Depends(get_db),
+                        user: User = Depends(get_current_user)):
+    if not can_manage(user, db.get(Project, project_id)):
+        raise HTTPException(403, "Suivi réservé au porteur et à l’administration.")
+    response.headers["Cache-Control"] = "private, no-store"
+    return progress(db, project_id)
 
 
 def managed_document(db, user, document_id):
@@ -70,24 +72,28 @@ def managed_document(db, user, document_id):
 @router.delete("/{document_id}")
 def remove_document(document_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     project = managed_document(db, user, document_id)
-    version, doc = working_copy(db, project, user, document_id)
-    retire(version, doc, "removed")
-    db.add(AuditLog(actor_id=user.id, action="document_removed", entity_type="document", entity_id=doc.id,
-                    details_json=json.dumps({"version": version.id, "source": document_id})))
-    db.commit()
+    with processing(db, project.id, user.id) as run:
+        version, doc = working_copy(db, project, user, document_id)
+        doc.processing_status = "removed"
+        PDFProcessingPipeline(db, run).prepare_version(version)
+        db.add(AuditLog(actor_id=user.id, action="document_removed", entity_type="document", entity_id=doc.id,
+                        details_json=json.dumps({"version": version.id, "source": document_id})))
     return {"status": "removed"}
 
 
 @router.post("/{document_id}/reprocess")
-def reprocess_document(document_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def reprocess_document(document_id: str, prepare_draft: bool = False, db: Session = Depends(get_db),
+                       user: User = Depends(get_current_user)):
     project = managed_document(db, user, document_id)
     doc = db.get(Document, document_id)
     if doc.version_id != project.current_version_id or doc.processing_status in ("removed", "replaced"):
         raise HTTPException(409, "Document hors du dossier actif.")
     if current_version(db, project).status == "submitted":
         raise HTTPException(409, "La version est en cours d’examen.")
-    result = PDFProcessingPipeline(db).process_document(doc.id, doc.version_id, prepare=False)
-    db.commit()
+    with processing(db, project.id, user.id) as run:
+        if prepare_draft and doc.processing_status == "completed":
+            _, doc = working_copy(db, project, user, document_id)
+        result = PDFProcessingPipeline(db, run).process_document(doc.id, doc.version_id)
     return {"status": "reprocessed", "result": result}
 
 

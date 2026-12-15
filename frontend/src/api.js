@@ -206,7 +206,7 @@ export const api = {
   },
 
   reprocessDocument: async (docId) => {
-    const res = await apiFetch(`${API_BASE}/documents/${docId}/reprocess`, {
+    const res = await apiFetch(`${API_BASE}/documents/${docId}/reprocess?prepare_draft=true`, {
       method: 'POST',
       headers: getHeaders()
     });

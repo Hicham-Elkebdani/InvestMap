@@ -157,8 +157,8 @@ txt(842, 830, "B · Découvrir et échanger", 20, "white", True)
 left = [
     ("Créer la fiche projet", "Le porteur saisit le secteur, la région et le montant en DH.", "FastAPI + base"),
     ("Déposer PDF et vidéo", "Les fichiers sont associés au projet et conservés en accès privé.", "Stockage privé"),
-    ("Lire le dossier", "pypdf lit le texte par page ; OCR local prévu pour les scans.", "pypdf + OCR"),
-    ("4 agents de préparation", "Lecture, extraction, synthèse et contrôle : quatre étapes guidées.", "Qwen3:8b local"),
+    ("Lire le dossier", "pypdf lit le texte par page. L’OCR local traite les scans.", "pypdf + OCR"),
+    ("4 agents de préparation", "Lecture, extraction, synthèse et contrôle : quatre étapes guidées.", "API Groq"),
     ("Relire et corriger", "Le porteur confirme les faits et complète les champs incertains.", "React + API"),
     ("Examiner la soumission", "L'administrateur approuve ou demande des corrections.", "Admin + API"),
     ("Publier le projet", "La fiche et le reel approuvés deviennent visibles au catalogue.", "PostgreSQL"),
@@ -168,7 +168,7 @@ right = [
     ("Se connecter", "L'investisseur accède à son espace et à ses projets suivis.", "Supabase Auth"),
     ("Vérifier les droits", "L'API contrôle la validation et l'accès au dossier demandé.", "FastAPI"),
     ("Retrouver les sources", "L'assistant recherche les passages autorisés et leurs pages.", "RAG + base"),
-    ("Répondre avec preuves", "Qwen3:8b formule une réponse citée, ou signale une absence.", "Qwen3:8b local"),
+    ("Répondre avec preuves", "Groq fournit une réponse sourcée ou signale une absence.", "API Groq"),
     ("Demander un contact", "L'investisseur contacte le porteur depuis la fiche du projet.", "FastAPI + base"),
     ("Décider de la suite", "Le porteur accepte ou refuse la demande de mise en relation.", "Espace porteur"),
 ]
@@ -186,7 +186,7 @@ for index, (title, body, tech) in enumerate(right, 1):
         arrow_down(1178, y+105, y+stride, "blue")
 
 rule(64, 1817, 1536, 1817, "line", 1.5)
-txt(64, 1844, "Architecture proposée : TypeScript, Supabase Auth/Storage, PostgreSQL, OCR et Qwen3:8b restent à intégrer au MVP.", 14, "muted")
+txt(64, 1844, "La préparation et l’assistant partagent le même accès à Groq. La lecture PDF, l’OCR et le contrôle restent locaux.", 14, "muted")
 txt(64, 1873, "FastAPI déclenche directement les étapes ; pas de service de tâches séparé. La validation humaine précède la publication.", 14, "muted")
 
 svg_path = OUT.with_suffix(".svg")

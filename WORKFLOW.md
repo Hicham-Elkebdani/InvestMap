@@ -20,8 +20,8 @@ Le porteur, l'investisseur et l'administrateur utilisent une interface **React +
 
 1. Le porteur crée une fiche avec la région, le secteur et le financement demandé en **DH**.
 2. Il dépose son business plan PDF et, éventuellement, un pitch vidéo vertical **9:16**. Les fichiers restent associés au projet et enregistrés dans un stockage privé.
-3. FastAPI déclenche directement la lecture. **pypdf** lit les PDF textuels ; un **OCR local** est prévu pour les pages scannées. Les numéros de page sont conservés.
-4. Quatre étapes spécialisées préparent la fiche : **lecture**, **extraction des faits**, **synthèse** et **contrôle des informations manquantes ou incohérentes**. Le modèle local **Qwen3:8b**, exécuté par Ollama, est prévu pour l'extraction et la rédaction. Chaque fait important doit être lié à son passage source.
+3. FastAPI déclenche directement la lecture. **pypdf** lit les PDF textuels ; un **OCR local** lit les pages scannées. Les numéros de page sont conservés.
+4. Quatre étapes spécialisées préparent la fiche : **lecture**, **extraction des faits**, **synthèse** et **contrôle des informations manquantes ou incohérentes**. L’API **Groq** complète les champs manquants et sélectionne les faits du résumé. Le serveur vérifie chaque extrait et traite les montants en DH.
 5. Le porteur vérifie et corrige les informations proposées. L'administrateur approuve le projet et la vidéo ou demande des corrections. La publication rend les éléments approuvés visibles dans le catalogue.
 
 ## 3. Découverte et assistant investisseur
@@ -29,11 +29,14 @@ Le porteur, l'investisseur et l'administrateur utilisent une interface **React +
 1. Un visiteur parcourt les projets publiés et les reels. Un investisseur se connecte pour accéder aux actions réservées à son rôle.
 2. Avant une question portant sur un dossier confidentiel, FastAPI vérifie la validation de l'investisseur et son autorisation pour **ce projet**.
 3. L'assistant retrouve uniquement les passages autorisés, avec le nom du document et le numéro de page.
-4. **Qwen3:8b** rédige une réponse à partir de ces passages. Une vérification des références doit empêcher d'afficher une affirmation sans source ; si le dossier ne contient pas la réponse, l'assistant indique que l'information est absente.
+4. **Groq** rédige une réponse à partir de ces passages. Le serveur vérifie les identifiants cités. Si le dossier ne contient pas la réponse, l’assistant indique que l’information est absente.
 5. L'investisseur peut demander une mise en relation ; le porteur accepte ou refuse la demande.
 
 ## 4. Différence avec le MVP actuel
 
-Le MVP utilise **React en JavaScript/JSX**, **FastAPI**, **SQLite**, des fichiers enregistrés localement, **pypdf** pour les PDF textuels et une recherche de passages **par mots-clés**. L'assistant cite les extraits en mode démo et peut utiliser Groq si une clé est configurée ; les identifiants de sources renvoyés par le modèle sont vérifiés côté serveur. **TypeScript, Supabase Auth/Storage, PostgreSQL en exploitation locale, OCR et Qwen3:8b** restent à intégrer. Les quatre étapes du traitement PDF actuel ne sont pas quatre agents IA autonomes.
+L’interface actuelle utilise React en JavaScript. La [phase 3](docs/phase-3.md)
+décrit les quatre étapes de préparation et le suivi dans FastAPI. Supabase est intégré.
+SQLite reste disponible en démonstration. La recherche de passages utilise des mots-clés.
+La préparation et l’assistant partagent la configuration Groq. Sans clé ou en démonstration, les règles et la recherche de passages fonctionnent localement. TypeScript reste une piste.
 
 Le workflow cible **n'inclut ni Redis/Celery ni Docling** : FastAPI déclenche directement la préparation du dossier.

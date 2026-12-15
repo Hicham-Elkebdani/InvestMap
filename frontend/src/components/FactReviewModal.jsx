@@ -1,9 +1,17 @@
 import React, { useState } from 'react';
-import { CheckCircle2, AlertTriangle, FileText, X, Sparkles, Send } from 'lucide-react';
+import { AlertTriangle, X, Sparkles, Send } from 'lucide-react';
 import { api } from '../api';
 
 export default function FactReviewModal({ project, onClose, onRefresh }) {
   const version = project.current_version;
+  const score = version?.completeness;
+  const correct = (field) => {
+    const key = { name: 'title', team: 'team_description' }[field] || field;
+    const target = document.getElementById('edit-' + key) || document.getElementById('edit-detailed_description');
+    target?.focus();
+    target?.scrollIntoView({ block: 'center' });
+  };
+  const synthesis = version?.synthesis;
   const facts = version?.extracted_facts || {};
   const missing = version?.missing_fields || [];
   const questions = version?.clarification_questions || [];
@@ -72,62 +80,52 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
             </div>
           )}
 
-          {/* AI Extraction Overview */}
-          <div className="bg-emerald-50/60 border border-emerald-200/80 rounded-2xl p-4">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-bold text-emerald-900 uppercase tracking-wider flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                Faits extraits du PDF avec pages sources
-              </span>
-              <span className="text-[11px] text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full font-semibold">
-                Analyse certifiée
-              </span>
-            </div>
-
+          <section className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-3">
+            <h4 className="font-semibold text-sm text-emerald-950">Informations du dossier à vérifier</h4>
+            {score && <div className="text-xs text-emerald-950">
+              <strong>Complétude documentaire · {score.percent} %</strong>
+              <progress className="block w-full my-2 accent-emerald-700" value={score.sourced} max={score.total}
+                aria-label="Champs justifiés" />
+              <p>{score.sourced} champs justifiés sur {score.total}. Les champs absents, incertains ou contradictoires sont exclus.
+                Corrigez la fiche ou joignez une pièce pour actualiser les preuves.</p>
+            </div>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="bg-white p-2.5 rounded-xl border border-emerald-100 flex justify-between items-center">
-                <div>
-                  <span className="text-slate-400 block text-[10px] font-bold">MONTANT EXTRAIT</span>
-                  <span className="font-bold text-slate-900 text-sm">
-                    {facts.target_amount_dh?.value ? `${Number(facts.target_amount_dh.value).toLocaleString('fr-FR')} DH` : 'Non trouvé'}
-                  </span>
-                </div>
-                <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-1 rounded">
-                  Page {facts.target_amount_dh?.source_page || 3}
-                </span>
-              </div>
-
-              <div className="bg-white p-2.5 rounded-xl border border-emerald-100 flex justify-between items-center">
-                <div>
-                  <span className="text-slate-400 block text-[10px] font-bold">RÉGION DÉTECTÉE</span>
-                  <span className="font-bold text-slate-900 text-sm">{facts.region?.value || 'Fès-Meknès'}</span>
-                </div>
-                <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-1 rounded">
-                  Page {facts.region?.source_page || 1}
-                </span>
-              </div>
-
-              <div className="bg-white p-2.5 rounded-xl border border-emerald-100 flex justify-between items-center">
-                <div>
-                  <span className="text-slate-400 block text-[10px] font-bold">SECTEUR CLASSIFIÉ</span>
-                  <span className="font-bold text-slate-900 text-sm">{facts.sector?.value || 'AgriTech'}</span>
-                </div>
-                <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-1 rounded">
-                  Page {facts.sector?.source_page || 1}
-                </span>
-              </div>
-
-              <div className="bg-white p-2.5 rounded-xl border border-emerald-100 flex justify-between items-center">
-                <div>
-                  <span className="text-slate-400 block text-[10px] font-bold">STADE D'AVANCEMENT</span>
-                  <span className="font-bold text-slate-900 text-sm">{facts.stage?.value || 'Prototype / MVP'}</span>
-                </div>
-                <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-1 rounded">
-                  Page {facts.stage?.source_page || 1}
-                </span>
-              </div>
+              {Object.entries(facts).map(([key, fact]) => (
+                <details key={key} className="bg-white rounded-xl border border-emerald-100 p-3 break-words">
+                  <summary className="cursor-pointer">
+                    <strong>{fact.label || key}</strong>
+                    {fact.status !== 'sourced' && <span className="text-amber-800"> · À confirmer</span>}
+                    <p className="mt-1">{key.endsWith('_dh') ? Number(fact.value).toLocaleString('fr-FR') + ' DH' : fact.value}</p>
+                  </summary>
+                  {[fact, ...(fact.alternatives || [])].map((source, index) => (
+                    <blockquote key={index} className="mt-2 border-l-2 border-emerald-600 pl-2 whitespace-pre-wrap">
+                      {source.quote || 'Extrait à confirmer'}
+                      <div className="text-emerald-800 mt-1">{source.document_name} · page {source.source_page}</div>
+                    </blockquote>
+                  ))}
+                </details>
+              ))}
             </div>
-          </div>
+            {missing.length > 0 && <p className="text-xs text-amber-900">À vérifier · {missing.map(m => m.label).join(', ')}</p>}
+          </section>
+
+          {synthesis && <details className="bg-slate-50 rounded-xl p-4 text-xs space-y-3">
+            <summary className="font-bold text-slate-800 cursor-pointer">Synthèse proposée et sources</summary>
+            {Object.entries({ Résumé: { text: synthesis.summary, keys: synthesis.summary_keys }, ...synthesis.sections })
+              .map(([label, row]) => <div key={label}>
+                <h5 className="font-semibold">{label}</h5>
+                <p className="break-words">{row.text}</p>
+                {row.keys.map(key => <span className="inline-block mr-3 text-emerald-800" key={key}>
+                  {facts[key].label} · {facts[key].document_name} · p. {facts[key].source_page}
+                </span>)}
+              </div>)}
+            <button type="button" className="text-emerald-800 underline font-semibold" onClick={() => {
+              if (window.confirm('Remplacer le résumé, la description et la présentation de l’équipe par cette proposition ?')) {
+                setFormData({ ...formData, summary: synthesis.summary, detailed_description: synthesis.detailed_description,
+                  team_description: synthesis.team_description });
+              }
+            }}>Utiliser cette proposition dans la fiche</button>
+          </details>}
 
           {/* Audit & Questions if any */}
           {questions.length > 0 && (
@@ -138,7 +136,11 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
               </span>
               <ul className="list-disc list-inside space-y-1 text-amber-800">
                 {questions.map((q, idx) => (
-                  <li key={idx}>{q}</li>
+                  <li className="py-1" key={idx}>{q}{' '}
+                    <button type="button" className="underline font-semibold" onClick={() => correct(missing[idx]?.field)}>
+                      Corriger la fiche
+                    </button>
+                  </li>
                 ))}
               </ul>
             </div>
@@ -154,14 +156,14 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
               {Object.entries({ title: 'Nom du projet', city: 'Ville', sector: 'Secteur', stage: 'Stade' }).map(([key, label]) => (
                 <label key={key} className="text-xs font-medium text-slate-700">{label}
                   <input className="mt-1 w-full border rounded-xl px-3 py-2" maxLength={180}
-                    value={formData[key]} onChange={e => setFormData({ ...formData, [key]: e.target.value })} />
+                    id={"edit-" + key} value={formData[key]} onChange={e => setFormData({ ...formData, [key]: e.target.value })} />
                 </label>
               ))}
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Montant recherché (DH)</label>
                 <input
                   type="number"
-                  value={formData.target_amount_dh}
+                  id="edit-target_amount_dh" value={formData.target_amount_dh}
                   onChange={(e) => setFormData({ ...formData, target_amount_dh: parseFloat(e.target.value) || 0 })}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-900"
                 />
@@ -170,7 +172,7 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Région du Maroc</label>
                 <select
-                  value={formData.region}
+                  id="edit-region" value={formData.region}
                   onChange={(e) => setFormData({ ...formData, region: e.target.value })}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 font-medium"
                 >
@@ -201,7 +203,7 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
               <label className="block text-xs font-medium text-slate-700 mb-1">Description détaillée & modèle d'impact</label>
               <textarea
                 rows={4}
-                value={formData.detailed_description}
+                id="edit-detailed_description" value={formData.detailed_description}
                 onChange={(e) => setFormData({ ...formData, detailed_description: e.target.value })}
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-xs leading-relaxed text-slate-900"
               />
@@ -211,7 +213,7 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
               <label className="block text-xs font-medium text-slate-700 mb-1">Équipe fondatrice & gouvernance</label>
               <input
                 type="text"
-                value={formData.team_description}
+                id="edit-team_description" value={formData.team_description}
                 onChange={(e) => setFormData({ ...formData, team_description: e.target.value })}
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900"
               />

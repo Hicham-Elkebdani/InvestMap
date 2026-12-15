@@ -9,6 +9,10 @@ from app.services.versions import (managed_project, working_copy, listing, curre
                                    record_transition, transitions)
 from app.services.project_images import save_cover
 from app.services.storage import storage_service
+from app.services.agents.reader import diagnostics
+from app.services.agents.synthesis import synthesize
+from app.services.agents.control import completeness
+from app.services.agents.orchestrator import progress
 from sqlalchemy.orm import Session, selectinload, joinedload
 from app.config import settings
 from app.services import supabase
@@ -67,6 +71,7 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session,
     if current_user and current_user.role == "investisseur":
         access = next((a.status for a in project.authorizations if a.investor_id == current_user.id), None)
     is_authorized = can_edit or investor_access(current_user, project, access)
+    facts = json.loads(current_version.extracted_facts or "{}") if current_version and is_authorized else {}
     history = []
     if can_edit:
         for event in transitions(db, project):
@@ -78,7 +83,8 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session,
     def describe(doc):
         return dict(id=doc.id, file_name=doc.file_name, file_size_bytes=doc.file_size_bytes,
                     processing_status=doc.processing_status, page_count=doc.page_count,
-                    version_id=doc.version_id, created_at=doc.created_at)
+                    version_id=doc.version_id, created_at=doc.created_at,
+                    reading=diagnostics(json.loads(doc.extracted_text_by_page or "{}")) if can_edit else [])
 
     documents = sorted(project.documents, key=lambda d: d.created_at, reverse=True)
     active = [d for d in documents if current_version and d.version_id == current_version.id
@@ -121,13 +127,16 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session,
             "stage": current_version.stage,
             "status": current_version.status,
             "admin_notes": current_version.admin_notes if can_edit else None,
-            "extracted_facts": json.loads(current_version.extracted_facts or "{}") if is_authorized else {},
+            "extracted_facts": facts,
+            "completeness": completeness(facts) if can_edit else None,
+            "synthesis": synthesize(facts) if facts and can_edit else None,
             "missing_fields": json.loads(current_version.missing_fields or "[]") if can_edit else [],
             "clarification_questions": json.loads(current_version.clarification_questions or "[]") if can_edit else []
         } if current_version else None,
         "document": describe(active[0]) if active and is_authorized else None,
         "documents": [describe(d) for d in active] if is_authorized else [],
         "review_history": history,
+        "processing": progress(db, project.id) if can_edit else None,
         "managed_reels": [dict(id=r.id, title=r.title, status=r.status, admin_notes=r.admin_notes,
                                duration_seconds=r.duration_seconds)
                           for r in project.reels if r.status != "withdrawn" or r.admin_notes] if can_edit else [],

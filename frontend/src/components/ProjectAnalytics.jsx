@@ -99,7 +99,7 @@ export default function ProjectAnalytics({ project, projects = [] }) {
         <article><span>FIABILITÉ</span><strong>{project.reliability_score || 'Non communiquée'}</strong><small>Indice affiché dans la fiche</small></article>
       </div>
 
-      {facts.length > 0 && <div className="analytics-facts"><div className="analytics-card-heading"><span><FileCheck2 size={18} /> Informations extraites du dossier</span><small>{facts.length} information{facts.length > 1 ? 's' : ''} sourcée{facts.length > 1 ? 's' : ''}</small></div><div className="analytics-facts-grid">{facts.map(([key, fact]) => <div key={key}><span>{factLabels[key] || key.replaceAll('_', ' ')}</span><strong>{key === 'target_amount_dh' ? formatDirhams(Number(fact.value)) : String(fact.value)}</strong>{fact.source_page && <small>Page {fact.source_page}</small>}</div>)}</div>{missing.length > 0 && <p className="analytics-missing">Champs à compléter : {missing.join(', ')}</p>}</div>}
+      {facts.length > 0 && <div className="analytics-facts"><div className="analytics-card-heading"><span><FileCheck2 size={18} /> Informations extraites du dossier</span><small>{facts.length} information{facts.length > 1 ? 's' : ''} sourcée{facts.length > 1 ? 's' : ''}</small></div><div className="analytics-facts-grid">{facts.map(([key, fact]) => <div key={key}><span>{fact.label || factLabels[key] || key.replaceAll('_', ' ')}</span><strong>{key.endsWith('_dh') ? formatDirhams(Number(fact.value)) : String(fact.value)}</strong>{fact.source_page && <small>{fact.document_name} · Page {fact.source_page}{fact.status === 'uncertain' && ' · À confirmer'}</small>}</div>)}</div>{missing.length > 0 && <p className="analytics-missing">Champs à compléter : {missing.join(', ')}</p>}</div>}
     </section>
   );
 }
