@@ -94,7 +94,7 @@
 			<circle cx="93" cy="746" r="16" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(92%,96%,94%); fill-rule: evenodd;"/>
 			<text x="84" y="740" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 13px;fill: rgb(3%,48%,33%); stroke:none;" transform="translate(0,1480) scale(1,-1)">03</text>
 			<text x="122" y="741" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 18px;fill: rgb(9%,19%,15%); stroke:none;" transform="translate(0,1482) scale(1,-1)">Lire le dossier</text>
-			<text x="84" y="714" style="font-family: Arial, sans-serif; font-weight: 400; font-size: 13px;fill: rgb(34%,43%,39%); stroke:none;" transform="translate(0,1428) scale(1,-1)">pypdf lit le texte par page ; OCR local prévu pour les scans.</text>
+			<text x="84" y="714" style="font-family: Arial, sans-serif; font-weight: 400; font-size: 13px;fill: rgb(34%,43%,39%); stroke:none;" transform="translate(0,1428) scale(1,-1)">pypdf lit le texte par page. L’OCR local traite les scans.</text>
 			<rect x="596" y="686" width="164" height="29" rx="14" ry="14" style="stroke: none; stroke-linecap: butt; stroke-width: 0; fill: rgb(92%,96%,94%); fill-rule: evenodd;"/>
 			<text x="608" y="696" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 12px;fill: rgb(3%,48%,33%); stroke:none;" transform="translate(0,1392) scale(1,-1)">pypdf + OCR</text>
 			<path d="M 422,671 L 422,653 Z" style="stroke: rgb(3%,48%,33%); stroke-linecap: butt; stroke-width: 2.2;"/>
@@ -106,7 +106,7 @@
 			<text x="122" y="609" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 18px;fill: rgb(9%,19%,15%); stroke:none;" transform="translate(0,1218) scale(1,-1)">4 agents de préparation</text>
 			<text x="84" y="582" style="font-family: Arial, sans-serif; font-weight: 400; font-size: 13px;fill: rgb(34%,43%,39%); stroke:none;" transform="translate(0,1164) scale(1,-1)">Lecture, extraction, synthèse et contrôle : quatre étapes guidées.</text>
 			<rect x="596" y="554" width="164" height="29" rx="14" ry="14" style="stroke: none; stroke-linecap: butt; stroke-width: 0; fill: rgb(92%,96%,94%); fill-rule: evenodd;"/>
-			<text x="608" y="564" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 12px;fill: rgb(3%,48%,33%); stroke:none;" transform="translate(0,1128) scale(1,-1)">Qwen3:8b local</text>
+			<text x="608" y="564" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 12px;fill: rgb(3%,48%,33%); stroke:none;" transform="translate(0,1128) scale(1,-1)">API Groq</text>
 			<path d="M 422,539 L 422,521 Z" style="stroke: rgb(3%,48%,33%); stroke-linecap: butt; stroke-width: 2.2;"/>
 			<polygon points="416 522, 428 522, 422 512" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(3%,48%,33%); fill-rule: evenodd;"/>
 			<rect x="67" y="402" width="716" height="105" rx="16" ry="16" style="stroke: none; stroke-linecap: butt; stroke-width: 0; fill: rgb(90%,93%,91%); fill-rule: evenodd;"/>
@@ -182,9 +182,9 @@
 			<circle cx="849" cy="482" r="16" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(93%,96%,98%); fill-rule: evenodd;"/>
 			<text x="840" y="476" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 13px;fill: rgb(19%,36%,54%); stroke:none;" transform="translate(0,952) scale(1,-1)">05</text>
 			<text x="878" y="477" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 18px;fill: rgb(9%,19%,15%); stroke:none;" transform="translate(0,954) scale(1,-1)">Répondre avec preuves</text>
-			<text x="840" y="450" style="font-family: Arial, sans-serif; font-weight: 400; font-size: 13px;fill: rgb(34%,43%,39%); stroke:none;" transform="translate(0,900) scale(1,-1)">Qwen3:8b formule une réponse citée, ou signale une absence.</text>
+			<text x="840" y="450" style="font-family: Arial, sans-serif; font-weight: 400; font-size: 13px;fill: rgb(34%,43%,39%); stroke:none;" transform="translate(0,900) scale(1,-1)">Groq fournit une réponse sourcée ou signale une absence.</text>
 			<rect x="1352" y="422" width="164" height="29" rx="14" ry="14" style="stroke: none; stroke-linecap: butt; stroke-width: 0; fill: rgb(93%,96%,98%); fill-rule: evenodd;"/>
-			<text x="1364" y="432" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 12px;fill: rgb(19%,36%,54%); stroke:none;" transform="translate(0,864) scale(1,-1)">Qwen3:8b local</text>
+			<text x="1364" y="432" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 12px;fill: rgb(19%,36%,54%); stroke:none;" transform="translate(0,864) scale(1,-1)">API Groq</text>
 			<path d="M 1178,407 L 1178,389 Z" style="stroke: rgb(19%,36%,54%); stroke-linecap: butt; stroke-width: 2.2;"/>
 			<polygon points="1172 390, 1184 390, 1178 380" style="stroke: none; stroke-linecap: butt; stroke-width: 1; fill: rgb(19%,36%,54%); fill-rule: evenodd;"/>
 			<rect x="823" y="270" width="716" height="105" rx="16" ry="16" style="stroke: none; stroke-linecap: butt; stroke-width: 0; fill: rgb(90%,93%,91%); fill-rule: evenodd;"/>
@@ -206,7 +206,7 @@
 			<rect x="1352" y="158" width="164" height="29" rx="14" ry="14" style="stroke: none; stroke-linecap: butt; stroke-width: 0; fill: rgb(93%,96%,98%); fill-rule: evenodd;"/>
 			<text x="1364" y="168" style="font-family: Arial, sans-serif; font-weight: 700; font-size: 12px;fill: rgb(19%,36%,54%); stroke:none;" transform="translate(0,336) scale(1,-1)">Espace porteur</text>
 			<path d="M 64,93 L 1536,93 Z" style="stroke: rgb(84%,90%,86%); stroke-linecap: butt; stroke-width: 1.5;"/>
-			<text x="64" y="66" style="font-family: Arial, sans-serif; font-weight: 400; font-size: 14px;fill: rgb(34%,43%,39%); stroke:none;" transform="translate(0,132) scale(1,-1)">Architecture proposée : TypeScript, Supabase Auth/Storage, PostgreSQL, OCR et Qwen3:8b restent à intégrer au MVP.</text>
+			<text x="64" y="66" style="font-family: Arial, sans-serif; font-weight: 400; font-size: 14px;fill: rgb(34%,43%,39%); stroke:none;" transform="translate(0,132) scale(1,-1)">La préparation et l’assistant partagent le même accès à Groq. La lecture PDF, l’OCR et le contrôle restent locaux.</text>
 			<text x="64" y="37" style="font-family: Arial, sans-serif; font-weight: 400; font-size: 14px;fill: rgb(34%,43%,39%); stroke:none;" transform="translate(0,74) scale(1,-1)">FastAPI déclenche directement les étapes ; pas de service de tâches séparé. La validation humaine précède la publication.</text>
 		</g>
 	</g>

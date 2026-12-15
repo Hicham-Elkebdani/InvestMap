@@ -46,8 +46,26 @@ les pages nécessitant une reconnaissance sont signalées pour contrôle.
 Le suivi actif de GET /api/documents/progress/{project_id} est local au processus FastAPI.
 Le porteur et l’administrateur retrouvent le dernier bilan en base. Une installation avec
 plusieurs processus nécessite un stockage partagé pour le suivi en direct.
-La préparation utilise des règles locales et ne transmet pas les PDF à un modèle distant.
-Le paramétrage de Groq concerne uniquement les questions de l’assistant.
+
+## Groq
+
+La préparation et l’assistant utilisent le même client serveur, la même clé GROQ_API_KEY
+et le même modèle GROQ_CHAT_MODEL. Sans clé ou en mode démonstration, seuls les traitements
+locaux fonctionnent. Le mode Supabase désactive la démonstration.
+
+À chaque préparation (ajout, remplacement, retrait ou relance), si Groq est actif et
+du texte est disponible, le serveur envoie au maximum 12 extraits de 1 400 caractères,
+en alternant les pièces actives. Le PDF binaire et les métadonnées de fichier restent
+hors de la requête. Les extraits peuvent contenir des informations confidentielles.
+Les règles locales analysent toutes les pages, y compris celles hors de cet échantillon.
+
+Groq complète les champs textuels manquants et suggère les priorités du résumé en un appel.
+Le serveur exige une citation présente dans l’extrait indiqué et une valeur incluse dans
+cette citation. Il retrouve lui-même la page et le document. Les montants restent calculés
+localement. La vérification des extraits ne garantit pas leur interprétation, que le porteur
+doit relire. La consultation réutilise le classement enregistré sans rappeler Groq.
+En cas d’indisponibilité ou de réponse invalide, le suivi indique le retour aux règles
+locales. Les tests de backend/tests/test_groq_agents.py simulent l’API.
 
 Les tests de backend/tests/test_agents.py couvrent les PDF mixtes, les sources,
 les montants, le calcul du taux, les erreurs, les reprises et l’isolation des versions.

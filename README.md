@@ -79,11 +79,13 @@ Set-Location -Path "backend"
 ..\.venv\Scripts\python.exe -B -m pytest -p no:cacheprovider -v tests
 ```
 
-## Assistant documentaire RAG
+## Groq pour la préparation et l’assistant documentaire
+
+La [phase 3](docs/phase-3.md) réutilise la clé et le modèle Groq de l’assistant. Quand Groq est actif, chaque préparation de dossier peut transmettre des extraits de texte des pièces de la version traitée à l’API. Groq propose des faits et leur ordre dans le résumé. Le serveur vérifie les citations et traite les montants localement. Sans clé ou en démonstration, la préparation utilise uniquement les règles locales.
 
 Le PDF est découpé en passages avec leur numéro de page. Lorsqu'un utilisateur autorisé pose une question, le backend recherche localement les passages pertinents uniquement dans les documents de la version du projet à laquelle il a accès. Avec Groq activé, il demande au modèle une réponse avec les identifiants de ses sources. Le backend vérifie ces identifiants avant de renvoyer les citations. Si aucun passage ne répond, il signale l'absence d'information.
 
-Pour activer Groq, créez une clé sur [console.groq.com/keys](https://console.groq.com/keys), puis définissez les variables dans **le terminal qui démarre le backend** :
+Pour activer Groq, renseignez la clé existante dans le fichier privé `.env` à la racine ou définissez ces variables dans le terminal qui démarre le backend.
 
 ```powershell
 $env:GROQ_API_KEY = "votre-cle-api"

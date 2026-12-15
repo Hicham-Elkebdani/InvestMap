@@ -27,8 +27,12 @@ def synthesize(facts):
         text = " · ".join(f"{LABELS[k]} — {display(k, supported[k]['value'])}" for k in used)
         return {"text": text or "À compléter", "keys": used}
 
-    summary = compose(["name", "activity" if "activity" in supported else "solution", "region",
-                       "stage", "revenue_dh", "target_amount_dh"])
+    # Le classement enregistré évite de rappeler Groq lors de la relecture.
+    ranked = sorted((fact["summary_rank"], k) for k, fact in supported.items()
+                    if "summary_rank" in fact)
+    defaults = ["name", "activity" if "activity" in supported else "solution", "region",
+                "stage", "revenue_dh", "target_amount_dh"]
+    summary = compose([key for _, key in ranked] or defaults)
     sections = {name: compose(keys) for name, keys in SECTIONS.items()}
     return {
         "summary": summary["text"], "summary_keys": summary["keys"], "sections": sections,

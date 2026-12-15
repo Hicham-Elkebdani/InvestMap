@@ -70,6 +70,9 @@ Les utilisateurs ne peuvent jamais modifier leur propre rôle (`role`) ou leur s
 PDFProcessingPipeline coordonne la lecture, l’extraction, la synthèse et le contrôle
 décrits dans [Préparation documentaire](docs/phase-3.md). Une relance remplace
 les passages de la pièce traitée. Les autres PDF actifs contribuent à la fiche.
+Le client Groq du serveur est commun à la préparation et à l’assistant. Quand il est
+activé, le serveur lui envoie des extraits de la version traitée. Il vérifie les citations
+proposées et construit le résumé à partir des faits sourcés, dans l’ordre suggéré par Groq.
 L’administrateur reste responsable de la publication.
 
 ---

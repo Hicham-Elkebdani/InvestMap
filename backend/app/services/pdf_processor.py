@@ -1,5 +1,6 @@
 import json
 from app.services.agents.extractor import extract
+from app.services.agents.enrichment import enrich
 from app.services.agents.orchestrator import ProcessingRun, STAGES
 from app.services.agents.control import audit, completeness
 from app.services.agents.synthesis import synthesize, update_suggestions
@@ -77,7 +78,10 @@ class PDFProcessingPipeline:
                     n = str(passage.page_number)
                     pages[n] = pages.get(n, "") + passage.content + "\n"
             sources.append((doc.id, doc.file_name, pages))
-        facts = self.run.step(STAGES[1], lambda: extract(sources), lambda data: f"{len(data)} champs trouvés")
+        facts, _ = self.run.step(
+            STAGES[1], lambda: enrich(extract(sources), sources),
+            lambda data: f"{data[1]} · {len(data[0])} champs trouvés",
+        )
         proposal = self.run.step(STAGES[2], lambda: synthesize(facts),
                                  lambda data: f"{len(data['sections'])} rubriques préparées")
 

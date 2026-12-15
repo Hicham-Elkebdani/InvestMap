@@ -154,9 +154,9 @@ right(571, 653, 1133, "violet_border")
 
 agent_steps = [
     (1081, "Agent 1 - Lecture", "Texte, pages et tableaux ; OCR si le PDF est scanné", "pypdf + OCR"),
-    (1225, "Agent 2 - Extraction", "Faits, montant et sources, avec incertitudes signalées", "Qwen3:8b"),
-    (1369, "Agent 3 - Synthèse", "Résumé court et description sans chiffres inventés", "Qwen3:8b"),
-    (1513, "Agent 4 - Contrôle", "Vérifie les sources et prépare les questions au porteur", "Qwen3:8b"),
+    (1225, "Agent 2 - Extraction", "Faits et sources, calcul local des montants", "API Groq"),
+    (1369, "Agent 3 - Synthèse", "Groq sélectionne les faits sourcés du résumé", "API Groq"),
+    (1513, "Agent 4 - Contrôle", "Vérifie les sources et prépare les questions au porteur", "Python"),
 ]
 for y, title, detail, tech in agent_steps:
     card(653, y, 495, 104, title, detail, tech, "ai")
@@ -186,7 +186,7 @@ text(918, 2290, "OUI", 12, "violet_text", True)
 down(900, 2265, 2301, "violet_border")
 card(653, 2301, 495, 105, "Assistant RAG", "Retrouve les passages et leurs pages sources", "PostgreSQL", "ai")
 down(900, 2406, 2442, "violet_border")
-card(653, 2442, 495, 105, "Qwen3:8b répond", "Citation vérifiée ou information absente", "Ollama local", "ai")
+card(653, 2442, 495, 105, "L’assistant répond", "Citation vérifiée ou information absente", "API Groq", "ai")
 left(571, 653, 2494, "violet_border")
 card(76, 2442, 495, 105, "Reçoit une réponse sourcée", "Document et page cités, ou absence signalée")
 down(324, 2547, 2583)
@@ -195,7 +195,7 @@ right(571, 1230, 2635)
 card(1230, 2583, 495, 105, "Le porteur donne sa réponse", "Il accepte ou refuse la demande de contact")
 
 rule(76, 2740, 1724, 2740, "border", 1.5)
-text(76, 2770, "ARCHITECTURE CIBLE : les 4 agents et Qwen3:8b ne sont pas encore intégrés au MVP actuel.", 17, "muted")
+text(76, 2770, "La préparation documentaire et l’assistant utilisent la même API Groq. Sans clé, le traitement reste local.", 17, "muted")
 text(76, 2799, "Traitement déclenché directement par FastAPI ; aucun Redis, Celery ou Docling dans cette version.", 17, "muted")
 
 svg_path = OUT.with_suffix(".svg")
