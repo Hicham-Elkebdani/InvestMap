@@ -27,7 +27,7 @@ InvestMap est une plateforme d'investissement territorial conçue pour aider les
 ## 🌟 Les 6 Fonctionnalités Centrales du MVP
 
 1. **Dépôt d’un Pitch Deck ou Business Plan PDF** : Téléversement sécurisé avec extraction automatisée.
-2. **Préparation d’une fiche structurée assistée par IA** : Pipeline en 4 étapes (lecture avec pagination, extraction de 7 faits clés, résumé exécutif et audit de cohérence), complétée par une validation humaine.
+2. **[Préparation documentaire](docs/phase-3.md)** — Lecture paginée et OCR local, extraction de 15 champs avec preuves, synthèse et contrôle de cohérence avant relecture humaine.
 3. **Découverte de projets avec filtres multicritères** : Filtrage par région du Maroc (12 régions), secteur d'activité, stade d'avancement et montant recherché (en dirhams marocains, ex : « 800 000 DH »).
 4. **Fiche projet complète & Assistant IA avec citations de pages** : L'assistant documentaire répond aux questions des investisseurs accrédités en citant explicitement le document et le numéro de page source (ex : *Business Plan SmartDrop, page 3*), ou en déclarant formellement que l'information est absente du dossier.
 5. **Demande de mise en relation** : Canal direct entre investisseur et porteur avec protection anti-doublon et gestion d'acceptation/refus par le porteur.
@@ -94,7 +94,7 @@ Set-Location backend
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-La clé reste sur le serveur : ne la mettez ni dans `frontend/` ni dans un fichier versionné. La recherche des passages fonctionne localement et ne nécessite pas de clé d'embeddings. Sans clé ou avec `DEMO_MODE=true`, l'assistant affiche directement l'extrait pertinent du dossier, sans génération IA. Redémarrez le backend après toute modification de ces variables. Les PDF scannés sans texte sélectionnable nécessitent une étape OCR avant l'indexation.
+La clé reste sur le serveur : ne la mettez ni dans `frontend/` ni dans un fichier versionné. La recherche des passages fonctionne localement et ne nécessite pas de clé d'embeddings. Sans clé ou avec `DEMO_MODE=true`, l'assistant affiche directement l'extrait pertinent du dossier, sans génération IA. Redémarrez le backend après toute modification de ces variables. Les scans sont traités par le moteur OCR local décrit dans la [phase 3](docs/phase-3.md).
 
 ---
 

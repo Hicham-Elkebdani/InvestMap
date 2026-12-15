@@ -12,6 +12,7 @@ from app.services.storage import storage_service
 from app.services.agents.reader import diagnostics
 from app.services.agents.synthesis import synthesize
 from app.services.agents.control import completeness
+from app.services.agents.orchestrator import progress
 from sqlalchemy.orm import Session, selectinload, joinedload
 from app.config import settings
 from app.services import supabase
@@ -135,6 +136,7 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session,
         "document": describe(active[0]) if active and is_authorized else None,
         "documents": [describe(d) for d in active] if is_authorized else [],
         "review_history": history,
+        "processing": progress(db, project.id) if can_edit else None,
         "managed_reels": [dict(id=r.id, title=r.title, status=r.status, admin_notes=r.admin_notes,
                                duration_seconds=r.duration_seconds)
                           for r in project.reels if r.status != "withdrawn" or r.admin_notes] if can_edit else [],

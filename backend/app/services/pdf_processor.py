@@ -1,5 +1,6 @@
 import json
 from app.services.agents.extractor import extract
+from app.services.agents.orchestrator import ProcessingRun, STAGES
 from app.services.agents.control import audit, completeness
 from app.services.agents.synthesis import synthesize, update_suggestions
 from typing import Dict, Any, List
@@ -14,8 +15,13 @@ from app.models.project import Project
 from app.config import settings
 
 class PDFProcessingPipeline:
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, run=None):
         self.db = db
+        self.run = run or ProcessingRun()
+
+    def read(self, content):
+        return self.run.step(STAGES[0], lambda: self.read_pages(content() if callable(content) else content),
+                             lambda pages: f"{len(pages)} pages, {sum(bool(p['warning']) for p in pages.values())} à vérifier")
 
     def process_document(self, document_id: str, version_id: str, *, pages=None, prepare=True) -> Dict[str, Any]:
         document = self.db.query(Document).filter(Document.id == document_id).first()
@@ -71,9 +77,16 @@ class PDFProcessingPipeline:
                     n = str(passage.page_number)
                     pages[n] = pages.get(n, "") + passage.content + "\n"
             sources.append((doc.id, doc.file_name, pages))
-        facts = extract(sources)
-        missing = audit(facts, sources)
-        synthesis = synthesize(facts)
+        facts = self.run.step(STAGES[1], lambda: extract(sources), lambda data: f"{len(data)} champs trouvés")
+        proposal = self.run.step(STAGES[2], lambda: synthesize(facts),
+                                 lambda data: f"{len(data['sections'])} rubriques préparées")
+
+        def verify():
+            issues = audit(facts, sources)
+            # Écarter les données invalidées par le contrôle avant de proposer le texte.
+            return issues, synthesize(facts) if any(i["issue"] != "missing" for i in issues) else proposal
+
+        missing, synthesis = self.run.step(STAGES[3], verify, lambda data: f"{len(data[0])} points à vérifier")
         questions = [item["question"] for item in missing]
         if prepare and version.status == "draft":
             old = json.loads(version.extracted_facts or "{}")
@@ -113,7 +126,7 @@ class PDFProcessingPipeline:
         return chunks
 
     def _extract_pages(self, file_path: str) -> Dict[str, str]:
-        content = supabase.read(file_path, "documents") if settings.INVESTMAP_SUPABASE else Path(file_path).read_bytes()
-        return self.read_pages(content)
+        return self.read(lambda: supabase.read(file_path, "documents") if settings.INVESTMAP_SUPABASE
+                         else Path(file_path).read_bytes())
 
     read_pages = staticmethod(read_document)

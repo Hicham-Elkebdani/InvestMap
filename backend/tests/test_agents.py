@@ -160,3 +160,107 @@ Utilisation des fonds : 40 % stock et 50 % production"""})]
     errors = [i["question"] for i in issues if i["issue"] == "calculation"]
     assert len(errors) == 2 and "50000" in errors[0] and "90 %" in errors[1]
     assert facts["funds"]["status"] == "uncertain"
+
+
+def test_temporary_failure_retries_only_failed_step(monkeypatch):
+    from app.services.agents.orchestrator import ProcessingRun
+    run = ProcessingRun()
+    calls = []
+
+    def flaky():
+        calls.append("attempt")
+        if len(calls) == 1:
+            raise TimeoutError()
+        return "ok"
+
+    run.step("Lecture", lambda: 1, str)
+    assert run.step("Extraction", flaky, str) == "ok"
+    assert [s["attempts"] for s in run.state["steps"]] == [1, 2]
+    assert run.state["steps"][1]["errors"] == ["TimeoutError"]
+
+
+def test_pipeline_rollback_resume_permissions_and_no_publication(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.services import pdf_processor
+    from app.services.seed_data import seed_database
+    from app.database import SessionLocal
+    from app.models.document import Document
+    from app.models.passage import Passage
+
+    seed_database(force_reset=True)
+    client = TestClient(app)
+
+    def login(role):
+        token = client.post("/api/auth/login", json={"email": role + "@investmap.ma"}).json()["access_token"]
+        return {"Authorization": "Bearer " + token}
+
+    owner, investor = login("porteur"), login("investisseur")
+    project_id = client.post("/api/projects", headers=owner, json={
+        "title": "Transport", "region": "Oriental", "sector": "Logistique"
+    }).json()["id"]
+    endpoint = "/api/documents/progress/" + project_id
+    assert client.get(endpoint, headers=investor).status_code == 403
+    assert client.get(endpoint, headers=owner).json()["status"] == "idle"
+    stream = BytesIO()
+    pdf = Canvas(stream)
+    pdf.drawString(40, 700, "Financement recherche : 900 000 DH")
+    pdf.save()
+
+    def send():
+        return client.post("/api/documents/upload", headers=owner, data={"project_id": project_id},
+                           files={"file": ("projet.pdf", stream.getvalue(), "application/pdf")})
+
+    real = pdf_processor.extract
+    calls = []
+
+    def flaky(data):
+        live = client.get(endpoint, headers=owner).raise_for_status().json()
+        assert live["status"] == "running"
+        assert live["steps"][-1]["name"] == "Extraction"
+        calls.append(1)
+        if len(calls) < 5:
+            raise TimeoutError("données internes")
+        return real(data)
+
+    monkeypatch.setattr(pdf_processor, "extract", flaky)
+    assert send().status_code == 503 and len(calls) == 3
+    failed = client.get(endpoint, headers=owner).json()
+    assert failed["status"] == "failed" and "internes" not in str(failed)
+    assert failed["steps"][-1]["attempts"] == 3
+    with SessionLocal() as db:
+        assert db.query(Document).filter_by(project_id=project_id).count() == 0
+        assert db.query(Passage).filter_by(project_id=project_id).count() == 0
+    doc_id = send().raise_for_status().json()["document_id"]
+    result = client.get(endpoint, headers=owner).json()
+    assert result["status"] == "completed"
+    assert [s["attempts"] for s in result["steps"]] == [1, 2, 1, 1]
+    client.post(f"/api/documents/{doc_id}/reprocess", headers=owner).raise_for_status()
+    with SessionLocal() as db:
+        assert db.query(Document).filter_by(project_id=project_id).count() == 1
+        assert db.query(Passage).filter_by(project_id=project_id).count() == 1
+    path = "/api/projects/" + project_id
+    assert client.get(path).status_code == 403
+    view = client.get(path, headers=owner).json()
+    assert view["status"] == "draft" and view["target_amount_dh"] == 900000
+    assert view["current_version"]["synthesis"]["summary_keys"] == ["target_amount_dh"]
+
+
+def test_reprocess_published_file_in_private_draft():
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.services.seed_data import seed_database
+    seed_database(force_reset=True)
+    client = TestClient(app)
+    token = client.post("/api/auth/login", json={"email": "porteur@investmap.ma"}).json()["access_token"]
+    headers = {"Authorization": "Bearer " + token}
+    path = "/api/projects/proj-smartdrop-fes-001"
+    original = client.get(path).json()
+    client.post("/api/documents/doc-smartdrop-bp-001/reprocess?prepare_draft=true",
+                headers=headers).raise_for_status()
+    updated = client.get(path, headers=headers).json()
+    assert updated["current_version"]["status"] == "draft"
+    assert updated["current_version"]["id"] != original["current_version"]["id"]
+    assert updated["current_version"]["extracted_facts"]["target_amount_dh"]["value"] == 800000
+    assert updated["processing"]["status"] == "completed"
+    assert client.get(path).json() == original

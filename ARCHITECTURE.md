@@ -8,15 +8,17 @@ Ce document synthétise les choix d'ingénierie logicielle, les flux de traiteme
 
 ![Architecture technique InvestMap](architecture_investmap.png)
 
-L'interface React 19 communique avec l'API FastAPI en JSON, avec un jeton JWT pour les opérations authentifiées. Le serveur applique les droits par rôle, traite les PDF avec `pypdf`, indexe des passages citables et conserve les fichiers PDF/MP4 dans `storage/`. Les données du lancement local résident dans SQLite via SQLAlchemy. L'assistant utilise une réponse extraite du dossier en mode démo ; un appel Groq est possible si une clé est configurée et que le mode démo est désactivé.
-
-Le schéma représente le **MVP effectivement implémenté**. Le système multi-agents du croquis de référence n'existe pas dans le code. PostgreSQL figure dans une configuration Docker, mais la base utilisée au lancement local actuel est SQLite.
+React 19 communique avec FastAPI sous /api. Le serveur vérifie les sessions,
+les rôles et les autorisations par projet. Supabase assure Auth, PostgreSQL et
+le stockage privé. Le mode de démonstration utilise SQLite et les fichiers locaux.
+Le schéma historique précède ces évolutions. La [phase 3](docs/phase-3.md)
+décrit le traitement documentaire actuel et les prérequis OCR.
 
 ### Architecture cible simplifiée
 
 ![Architecture cible simplifiée InvestMap](architecture_cible_simplifiee.png)
 
-Cette vue reprend l'architecture proposée avec React et TypeScript, Supabase Auth, FastAPI, l'assistant RAG, PostgreSQL, un stockage privé, quatre étapes de préparation, la lecture PDF avec OCR et les modèles IA. FastAPI déclenche directement la lecture et la préparation des documents. L'OCR reste prévu pour les PDF scannés ; `pypdf` assure la lecture des PDF textuels. Les composants de cette vue ne doivent pas être confondus avec ceux du MVP déjà implémenté.
+Cette vue reprend l'architecture proposée avec React et TypeScript, Supabase Auth, FastAPI, l'assistant RAG, PostgreSQL, un stockage privé, quatre étapes de préparation, la lecture PDF avec OCR et les modèles IA. FastAPI déclenche directement la lecture et la préparation des documents. Le serveur utilise l’OCR local pour les scans et pypdf pour les PDF textuels. Les composants de cette vue ne doivent pas être confondus avec ceux du MVP déjà implémenté.
 
 Le [workflow combiné](WORKFLOW.md) associe chaque étape du parcours porteur, administrateur et investisseur aux composants de cette architecture cible.
 
@@ -65,15 +67,10 @@ Les utilisateurs ne peuvent jamais modifier leur propre rôle (`role`) ou leur s
 
 ## 4. Pipeline de Traitement des Documents PDF
 
-Le traitement s'exécute en 4 étapes bien délimitées (`PDFProcessingPipeline`) :
-
-1. **Lecture** : Découpage paginé avec extraction du texte et conservation rigoureuse des numéros de page réels (`page_number`).
-2. **Extraction** : Détection des 7 faits structurés (Nom, Activité, Secteur, Région marocaine, Équipe fondatrice, Stade, Montant en DH) avec rattachement systématique de chaque fait à sa page source.
-3. **Résumé** : Synthèse d'une accroche exécutive pour les investisseurs et d'une description détaillée.
-4. **Contrôle & Audit** : Détection automatique des contradictions, des champs manquants ou incertains (marqués « À confirmer »), et génération des questions de clarification pour le porteur.
-
-### Idempotence et Relance
-Lorsqu'un traitement est relancé suite à une erreur, les passages et faits précédemment enregistrés pour cette version sont purgés avant ré-insertion. Aucun doublon n'est créé en base.
+PDFProcessingPipeline coordonne la lecture, l’extraction, la synthèse et le contrôle
+décrits dans [Préparation documentaire](docs/phase-3.md). Une relance remplace
+les passages de la pièce traitée. Les autres PDF actifs contribuent à la fiche.
+L’administrateur reste responsable de la publication.
 
 ---
 
