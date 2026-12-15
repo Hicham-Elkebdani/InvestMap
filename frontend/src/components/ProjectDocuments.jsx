@@ -37,6 +37,13 @@ export default function ProjectDocuments({ project, refresh, onEdit }) {
     return <div key={doc.id} className="flex flex-wrap gap-3 items-center border-t border-slate-200 py-3">
       <div className="flex-1 min-w-32 break-all">
         <strong>{doc.file_name}</strong>
+        {doc.reading?.length > 0 && <details className="my-1 break-normal">
+          <summary className="cursor-pointer text-emerald-800">Lecture des pages · {doc.reading.filter(p => p.warning).length} à vérifier</summary>
+          {doc.reading.map(p => <p key={p.page} className={p.warning ? 'text-amber-900' : ''}>
+            Page {p.page} · {p.method === 'ocr' ? 'OCR' : 'Texte'} · {p.warning || p.sections.join(' · ')}
+            {p.tables > 0 && ' · ' + p.tables + ' lignes de tableau'}
+          </p>)}
+        </details>}
         <div className="text-slate-600">{doc.page_count} p. · {new Date(doc.created_at).toLocaleDateString('fr-FR')}
           {archived && ' · ' + ({ removed: 'Retiré', replaced: 'Remplacé', failed: 'Échec' }[doc.processing_status] || 'Ancienne version')}
         </div>

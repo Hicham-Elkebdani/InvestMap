@@ -9,6 +9,7 @@ from app.services.versions import (managed_project, working_copy, listing, curre
                                    record_transition, transitions)
 from app.services.project_images import save_cover
 from app.services.storage import storage_service
+from app.services.agents.reader import diagnostics
 from sqlalchemy.orm import Session, selectinload, joinedload
 from app.config import settings
 from app.services import supabase
@@ -78,7 +79,8 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session,
     def describe(doc):
         return dict(id=doc.id, file_name=doc.file_name, file_size_bytes=doc.file_size_bytes,
                     processing_status=doc.processing_status, page_count=doc.page_count,
-                    version_id=doc.version_id, created_at=doc.created_at)
+                    version_id=doc.version_id, created_at=doc.created_at,
+                    reading=diagnostics(json.loads(doc.extracted_text_by_page or "{}")) if can_edit else [])
 
     documents = sorted(project.documents, key=lambda d: d.created_at, reverse=True)
     active = [d for d in documents if current_version and d.version_id == current_version.id

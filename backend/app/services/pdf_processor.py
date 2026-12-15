@@ -2,10 +2,8 @@ import json
 import re
 from typing import Dict, Any, List, Optional
 from pathlib import Path
-from io import BytesIO
+from app.services.agents.reader import read_document, page_text, diagnostics
 from app.services import supabase
-from pypdf import PdfReader
-from fastapi import HTTPException
 from sqlalchemy.orm import Session
 from app.models.document import Document
 from app.models.version import ProjectVersion
@@ -27,9 +25,10 @@ class PDFProcessingPipeline:
         project = self.db.query(Project).filter(Project.id == version.project_id).first()
 
         # Étape 1 : Lecture du document avec pagination
-        pages_text = pages if pages is not None else self._extract_pages(document.file_path)
+        pages = pages if pages is not None else self._extract_pages(document.file_path)
+        pages_text = {n: page_text(p) for n, p in pages.items()}
         document.page_count = len(pages_text)
-        document.extracted_text_by_page = json.dumps(pages_text, ensure_ascii=False)
+        document.extracted_text_by_page = json.dumps(pages, ensure_ascii=False)
 
         # Étape 2 : Extraction structurée des faits et citations
         facts = self._extract_facts(pages_text, version.title or project.title)
@@ -55,7 +54,7 @@ class PDFProcessingPipeline:
                     version_id=version.id,
                     document_id=document.id,
                     page_number=page_num,
-                    section_title=f"Page {page_num} - Section {idx + 1}",
+                    section_title=next(iter(pages[page_num_str]["sections"]), f"Page {page_num} - Section {idx + 1}"),
                     content=chunk,
                     embedding_json=None
                 )
@@ -88,6 +87,7 @@ class PDFProcessingPipeline:
         return {
             "status": "completed",
             "page_count": len(pages_text),
+            "reading": diagnostics(pages),
             "facts": facts,
             "missing_fields": missing_fields,
             "clarification_questions": clarification_questions
@@ -116,15 +116,7 @@ class PDFProcessingPipeline:
         content = supabase.read(file_path, "documents") if settings.INVESTMAP_SUPABASE else Path(file_path).read_bytes()
         return self.read_pages(content)
 
-    @staticmethod
-    def read_pages(content):
-        try:
-            reader = PdfReader(BytesIO(content))
-            if reader.is_encrypted or not len(reader.pages):
-                raise ValueError()
-            return {str(i): page.extract_text() or "" for i, page in enumerate(reader.pages, 1)}
-        except Exception:
-            raise HTTPException(400, "PDF illisible, vide ou protégé par mot de passe.") from None
+    read_pages = staticmethod(read_document)
 
     def _extract_facts(self, pages_text: Dict[str, str], default_title: str) -> Dict[str, Any]:
         """
