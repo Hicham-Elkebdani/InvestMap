@@ -4,6 +4,13 @@ import { api } from '../api';
 
 export default function FactReviewModal({ project, onClose, onRefresh }) {
   const version = project.current_version;
+  const score = version?.completeness;
+  const correct = (field) => {
+    const key = { name: 'title', team: 'team_description' }[field] || field;
+    const target = document.getElementById('edit-' + key) || document.getElementById('edit-detailed_description');
+    target?.focus();
+    target?.scrollIntoView({ block: 'center' });
+  };
   const synthesis = version?.synthesis;
   const facts = version?.extracted_facts || {};
   const missing = version?.missing_fields || [];
@@ -75,6 +82,13 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
 
           <section className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-3">
             <h4 className="font-semibold text-sm text-emerald-950">Informations du dossier à vérifier</h4>
+            {score && <div className="text-xs text-emerald-950">
+              <strong>Complétude documentaire · {score.percent} %</strong>
+              <progress className="block w-full my-2 accent-emerald-700" value={score.sourced} max={score.total}
+                aria-label="Champs justifiés" />
+              <p>{score.sourced} champs justifiés sur {score.total}. Les champs absents, incertains ou contradictoires sont exclus.
+                Corrigez la fiche ou joignez une pièce pour actualiser les preuves.</p>
+            </div>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               {Object.entries(facts).map(([key, fact]) => (
                 <details key={key} className="bg-white rounded-xl border border-emerald-100 p-3 break-words">
@@ -122,7 +136,11 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
               </span>
               <ul className="list-disc list-inside space-y-1 text-amber-800">
                 {questions.map((q, idx) => (
-                  <li key={idx}>{q}</li>
+                  <li className="py-1" key={idx}>{q}{' '}
+                    <button type="button" className="underline font-semibold" onClick={() => correct(missing[idx]?.field)}>
+                      Corriger la fiche
+                    </button>
+                  </li>
                 ))}
               </ul>
             </div>
@@ -138,14 +156,14 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
               {Object.entries({ title: 'Nom du projet', city: 'Ville', sector: 'Secteur', stage: 'Stade' }).map(([key, label]) => (
                 <label key={key} className="text-xs font-medium text-slate-700">{label}
                   <input className="mt-1 w-full border rounded-xl px-3 py-2" maxLength={180}
-                    value={formData[key]} onChange={e => setFormData({ ...formData, [key]: e.target.value })} />
+                    id={"edit-" + key} value={formData[key]} onChange={e => setFormData({ ...formData, [key]: e.target.value })} />
                 </label>
               ))}
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Montant recherché (DH)</label>
                 <input
                   type="number"
-                  value={formData.target_amount_dh}
+                  id="edit-target_amount_dh" value={formData.target_amount_dh}
                   onChange={(e) => setFormData({ ...formData, target_amount_dh: parseFloat(e.target.value) || 0 })}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-900"
                 />
@@ -154,7 +172,7 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
               <div>
                 <label className="block text-xs font-medium text-slate-700 mb-1">Région du Maroc</label>
                 <select
-                  value={formData.region}
+                  id="edit-region" value={formData.region}
                   onChange={(e) => setFormData({ ...formData, region: e.target.value })}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900 font-medium"
                 >
@@ -185,7 +203,7 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
               <label className="block text-xs font-medium text-slate-700 mb-1">Description détaillée & modèle d'impact</label>
               <textarea
                 rows={4}
-                value={formData.detailed_description}
+                id="edit-detailed_description" value={formData.detailed_description}
                 onChange={(e) => setFormData({ ...formData, detailed_description: e.target.value })}
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl p-3 text-xs leading-relaxed text-slate-900"
               />
@@ -195,7 +213,7 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
               <label className="block text-xs font-medium text-slate-700 mb-1">Équipe fondatrice & gouvernance</label>
               <input
                 type="text"
-                value={formData.team_description}
+                id="edit-team_description" value={formData.team_description}
                 onChange={(e) => setFormData({ ...formData, team_description: e.target.value })}
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-900"
               />

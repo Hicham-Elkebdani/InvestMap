@@ -129,3 +129,34 @@ def test_suggestions_preserve_manual_corrections():
     assert version.summary == "Texte du porteur" and "900 000" in version.detailed_description
     update_suggestions(version, facts, synthesize({}))
     assert "900 000" not in version.detailed_description
+
+
+def test_conflict_cites_both_documents_and_explains_score():
+    from app.services.agents.control import audit, completeness
+    from app.services.agents.extractor import extract
+    from app.services.agents.synthesis import synthesize
+    docs = logistics() + [("b", "Annexe.pdf", {"4": "Financement demandé : 750 000 DH"})]
+    facts = extract(docs)
+    issues = audit(facts, docs)
+    conflict = next(i for i in issues if i["issue"] == "conflict")
+    assert conflict["field"] == "target_amount_dh"
+    for ref in ("Transport.pdf, p. 2", "Annexe.pdf, p. 4", "900 000", "750 000"):
+        assert ref in conflict["question"]
+    assert completeness(facts) == {"sourced": 9, "total": 15, "percent": 60}
+    assert "target_amount_dh" not in synthesize(facts)["summary_keys"]
+
+
+def test_invalid_numbers_and_calculations():
+    from app.services.agents.control import audit
+    from app.services.agents.extractor import extract
+    docs = logistics() + [("b", "Budget.pdf", {"1": """Stock | 20 000 DH
+Matériel | 30 000 DH
+Total | 80 000 DH
+Utilisation des fonds : 40 % stock et 50 % production"""})]
+    facts = extract(docs)
+    facts["target_amount_dh"]["value"] = 123456
+    issues = audit(facts, docs)
+    assert any(i["issue"] == "unsupported" and i["field"] == "target_amount_dh" for i in issues)
+    errors = [i["question"] for i in issues if i["issue"] == "calculation"]
+    assert len(errors) == 2 and "50000" in errors[0] and "90 %" in errors[1]
+    assert facts["funds"]["status"] == "uncertain"

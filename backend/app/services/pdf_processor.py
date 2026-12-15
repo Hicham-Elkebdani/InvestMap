@@ -1,5 +1,6 @@
 import json
-from app.services.agents.extractor import LABELS, extract
+from app.services.agents.extractor import extract
+from app.services.agents.control import audit, completeness
 from app.services.agents.synthesis import synthesize, update_suggestions
 from typing import Dict, Any, List
 from pathlib import Path
@@ -71,10 +72,9 @@ class PDFProcessingPipeline:
                     pages[n] = pages.get(n, "") + passage.content + "\n"
             sources.append((doc.id, doc.file_name, pages))
         facts = extract(sources)
+        missing = audit(facts, sources)
         synthesis = synthesize(facts)
-        missing = [dict(field=k, label=label, issue="À confirmer" if k in facts else "Non renseigné")
-                   for k, label in LABELS.items() if facts.get(k, {}).get("status") != "sourced"]
-        questions = [f"Pouvez-vous préciser le champ « {item['label']} » ?" for item in missing]
+        questions = [item["question"] for item in missing]
         if prepare and version.status == "draft":
             old = json.loads(version.extracted_facts or "{}")
             update_suggestions(version, old, synthesis)
@@ -91,7 +91,7 @@ class PDFProcessingPipeline:
                 elif fact and fact["status"] == "sourced":
                     setattr(version, key, fact["value"])
             self.db.flush()
-        return dict(facts=facts, synthesis=synthesis, missing_fields=missing, clarification_questions=questions)
+        return dict(facts=facts, completeness=completeness(facts), synthesis=synthesis, missing_fields=missing, clarification_questions=questions)
 
     @staticmethod
     def _chunk_text(text: str, max_chars: int = 1200, overlap_words: int = 25) -> List[str]:

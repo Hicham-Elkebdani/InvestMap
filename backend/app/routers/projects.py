@@ -11,6 +11,7 @@ from app.services.project_images import save_cover
 from app.services.storage import storage_service
 from app.services.agents.reader import diagnostics
 from app.services.agents.synthesis import synthesize
+from app.services.agents.control import completeness
 from sqlalchemy.orm import Session, selectinload, joinedload
 from app.config import settings
 from app.services import supabase
@@ -126,6 +127,7 @@ def project_to_dict(project: Project, current_user: Optional[User], db: Session,
             "status": current_version.status,
             "admin_notes": current_version.admin_notes if can_edit else None,
             "extracted_facts": facts,
+            "completeness": completeness(facts) if can_edit else None,
             "synthesis": synthesize(facts) if facts and can_edit else None,
             "missing_fields": json.loads(current_version.missing_fields or "[]") if can_edit else [],
             "clarification_questions": json.loads(current_version.clarification_questions or "[]") if can_edit else []

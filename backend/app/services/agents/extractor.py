@@ -31,7 +31,7 @@ REGIONS = ("Fès-Meknès", "Casablanca-Settat", "Rabat-Salé-Kénitra", "Souss-M
            "Béni Mellal-Khénifra", "Oriental", "Guelmim-Oued Noun", "Laâyoune-Sakia El Hamra",
            "Dakhla-Oued Ed-Dahab")
 SECTORS = ("AgriTech", "Fintech", "GreenTech", "Santé", "Énergie Renouvelable", "Logistique", "Tourisme")
-MONEY = re.compile(r"(?<![\d.,])(\d{1,3}(?:[ .]\d{3})+|\d+)(?:[,.](\d{1,2}))?\s*(millions? (?:de )?|[km])?(?:dh|mad|dirhams?)\b")
+MONEY = re.compile(r"(?<![\d.,])(\d{1,3}(?:[ .]\d{3})+|\d+)(?:[,.](\d{1,2}))?\s*(millions? (?:de )?|[km])?\s*(?:dh|mad|dirhams?)\b")
 METRIC = re.compile(
     r"\b(?P<forecast>previsions?|previsionnel(?:le)?|projections?|objectif|prevu|projete)"
     r"|\b(?P<revenue_dh>chiffre d.affaires?|ca\b|revenus?|ventes)"
@@ -110,7 +110,7 @@ def extract(sources):
             continue
         first = matches[0]
         alternatives = [m for m in matches[1:] if m["value"] != first["value"]]
-        uncertain = first["uncertain"] or (bool(alternatives) and key.endswith("_dh"))
+        uncertain = first["uncertain"] or (bool(alternatives) and key in ("target_amount_dh", "revenue_dh", "region", "stage", "name"))
         facts[key] = dict(first, label=LABELS[key], alternatives=alternatives,
                           status="uncertain" if uncertain else "sourced")
     return facts
