@@ -67,3 +67,37 @@ def test_page_numbers_survive_indexing(monkeypatch):
         assert [p.page_number for p in passages] == [1, 2]
         assert "Stock | 20 000 DH" in passages[0].content
         assert "TRANSPORT ATLAS" in passages[1].content
+
+
+def logistics():
+    return [("doc-a", "Transport.pdf", {"2": """Projet : Atlas Fret
+Activité : Transport frigorifique
+Secteur : Logistique
+Région : Oriental
+Équipe : Samira et Ali
+Stade : Pilote
+Modèle économique : Abonnement
+Chiffre d’affaires : 200 000 DH. Financement demandé : 900 000 DH.
+Prévisions : 450 000 DH en 2028"""})]
+
+
+def test_logistics_proof_and_financial_context():
+    from app.services.agents.extractor import extract
+    sources = logistics()
+    facts = extract(sources)
+    assert len(facts) == 10
+    assert facts["revenue_dh"]["value"] == 200000
+    assert facts["target_amount_dh"]["value"] == 900000
+    assert "450 000" in facts["forecast"]["value"]
+    for fact in facts.values():
+        assert fact["status"] == "sourced"
+        assert fact["document_id"] == "doc-a" and fact["source_page"] == 2
+        assert fact["quote"] in sources[0][2]["2"]
+
+
+def test_amount_without_label_is_not_a_funding_request():
+    from app.services.agents.extractor import extract
+    assert not extract([("a", "a.pdf", {"1": "200 000 DH"})])
+    facts = extract([("a", "a.pdf", {"1": "Financement recherché | environ 1,5 MDH"})])
+    assert facts["target_amount_dh"]["value"] == 1500000
+    assert facts["target_amount_dh"]["status"] == "uncertain"

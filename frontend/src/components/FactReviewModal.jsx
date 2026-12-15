@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, AlertTriangle, FileText, X, Sparkles, Send } from 'lucide-react';
+import { AlertTriangle, X, Sparkles, Send } from 'lucide-react';
 import { api } from '../api';
 
 export default function FactReviewModal({ project, onClose, onRefresh }) {
@@ -72,62 +72,27 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
             </div>
           )}
 
-          {/* AI Extraction Overview */}
-          <div className="bg-emerald-50/60 border border-emerald-200/80 rounded-2xl p-4">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-bold text-emerald-900 uppercase tracking-wider flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                Faits extraits du PDF avec pages sources
-              </span>
-              <span className="text-[11px] text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full font-semibold">
-                Analyse certifiée
-              </span>
-            </div>
-
+          <section className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-3">
+            <h4 className="font-semibold text-sm text-emerald-950">Informations du dossier à vérifier</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="bg-white p-2.5 rounded-xl border border-emerald-100 flex justify-between items-center">
-                <div>
-                  <span className="text-slate-400 block text-[10px] font-bold">MONTANT EXTRAIT</span>
-                  <span className="font-bold text-slate-900 text-sm">
-                    {facts.target_amount_dh?.value ? `${Number(facts.target_amount_dh.value).toLocaleString('fr-FR')} DH` : 'Non trouvé'}
-                  </span>
-                </div>
-                <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-1 rounded">
-                  Page {facts.target_amount_dh?.source_page || 3}
-                </span>
-              </div>
-
-              <div className="bg-white p-2.5 rounded-xl border border-emerald-100 flex justify-between items-center">
-                <div>
-                  <span className="text-slate-400 block text-[10px] font-bold">RÉGION DÉTECTÉE</span>
-                  <span className="font-bold text-slate-900 text-sm">{facts.region?.value || 'Fès-Meknès'}</span>
-                </div>
-                <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-1 rounded">
-                  Page {facts.region?.source_page || 1}
-                </span>
-              </div>
-
-              <div className="bg-white p-2.5 rounded-xl border border-emerald-100 flex justify-between items-center">
-                <div>
-                  <span className="text-slate-400 block text-[10px] font-bold">SECTEUR CLASSIFIÉ</span>
-                  <span className="font-bold text-slate-900 text-sm">{facts.sector?.value || 'AgriTech'}</span>
-                </div>
-                <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-1 rounded">
-                  Page {facts.sector?.source_page || 1}
-                </span>
-              </div>
-
-              <div className="bg-white p-2.5 rounded-xl border border-emerald-100 flex justify-between items-center">
-                <div>
-                  <span className="text-slate-400 block text-[10px] font-bold">STADE D'AVANCEMENT</span>
-                  <span className="font-bold text-slate-900 text-sm">{facts.stage?.value || 'Prototype / MVP'}</span>
-                </div>
-                <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-1 rounded">
-                  Page {facts.stage?.source_page || 1}
-                </span>
-              </div>
+              {Object.entries(facts).map(([key, fact]) => (
+                <details key={key} className="bg-white rounded-xl border border-emerald-100 p-3 break-words">
+                  <summary className="cursor-pointer">
+                    <strong>{fact.label || key}</strong>
+                    {fact.status !== 'sourced' && <span className="text-amber-800"> · À confirmer</span>}
+                    <p className="mt-1">{key.endsWith('_dh') ? Number(fact.value).toLocaleString('fr-FR') + ' DH' : fact.value}</p>
+                  </summary>
+                  {[fact, ...(fact.alternatives || [])].map((source, index) => (
+                    <blockquote key={index} className="mt-2 border-l-2 border-emerald-600 pl-2 whitespace-pre-wrap">
+                      {source.quote || 'Extrait à confirmer'}
+                      <div className="text-emerald-800 mt-1">{source.document_name} · page {source.source_page}</div>
+                    </blockquote>
+                  ))}
+                </details>
+              ))}
             </div>
-          </div>
+            {missing.length > 0 && <p className="text-xs text-amber-900">À vérifier · {missing.map(m => m.label).join(', ')}</p>}
+          </section>
 
           {/* Audit & Questions if any */}
           {questions.length > 0 && (

@@ -20,15 +20,6 @@ from app.routers.auth import get_current_user, get_optional_current_user
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
-def retire(version, document, status):
-    document.processing_status = status
-    facts = json.loads(version.extracted_facts or "{}")
-    if any(f.get("document_id") in (None, document.id) for f in facts.values()):
-        version.extracted_facts = "{}"
-        version.missing_fields = "[]"
-        version.clarification_questions = "[]"
-
-
 @router.post("/upload", status_code=status.HTTP_201_CREATED)
 def upload_document(project_id: str = Form(...), file: UploadFile = File(...),
                     replace_id: str | None = Form(None), db: Session = Depends(get_db),
@@ -44,14 +35,13 @@ def upload_document(project_id: str = Form(...), file: UploadFile = File(...),
     pages = pipeline.read_pages(content)
     version, old = working_copy(db, project, current_user, replace_id)
     if old:
-        retire(version, old, "replaced")
+        old.processing_status = "replaced"
     path, size = storage_service.save_document(content, file.filename, project.id, version.id)
     document = Document(id=str(uuid.uuid4()), project_id=project.id, version_id=version.id,
                         file_name=file.filename, file_path=path, file_size_bytes=size)
     db.add(document)
     db.flush()
-    result = pipeline.process_document(document.id, version.id, pages=pages,
-                                       prepare=not json.loads(version.extracted_facts or "{}"))
+    result = pipeline.process_document(document.id, version.id, pages=pages)
     db.add(AuditLog(actor_id=current_user.id, action="document_replaced" if old else "document_uploaded_and_processed",
                     entity_type="document", entity_id=document.id,
                     details_json=json.dumps({"version": version.id, "replaces": replace_id, "pages": len(pages)})))
@@ -71,7 +61,8 @@ def managed_document(db, user, document_id):
 def remove_document(document_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     project = managed_document(db, user, document_id)
     version, doc = working_copy(db, project, user, document_id)
-    retire(version, doc, "removed")
+    doc.processing_status = "removed"
+    PDFProcessingPipeline(db).prepare_version(version)
     db.add(AuditLog(actor_id=user.id, action="document_removed", entity_type="document", entity_id=doc.id,
                     details_json=json.dumps({"version": version.id, "source": document_id})))
     db.commit()
@@ -86,7 +77,7 @@ def reprocess_document(document_id: str, db: Session = Depends(get_db), user: Us
         raise HTTPException(409, "Document hors du dossier actif.")
     if current_version(db, project).status == "submitted":
         raise HTTPException(409, "La version est en cours d’examen.")
-    result = PDFProcessingPipeline(db).process_document(doc.id, doc.version_id, prepare=False)
+    result = PDFProcessingPipeline(db).process_document(doc.id, doc.version_id)
     db.commit()
     return {"status": "reprocessed", "result": result}
 
