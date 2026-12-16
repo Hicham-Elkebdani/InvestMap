@@ -113,14 +113,14 @@ export default function AssistantChat({ project, currentUser }) {
                   <span>Sources du dossier</span>
                   {message.citations.map((citation, citationIndex) => (
                     <div className="assistant-citation" key={`${citation.document_name}-${citation.page_number}-${citationIndex}`}>
-                      <div><FileText size={13} aria-hidden="true" /><strong title={citation.document_name}>{citation.document_name}</strong><span>p. {citation.page_number}</span></div>
+                      <div><FileText size={13} aria-hidden="true" /><strong title={citation.document_name}>{citation.document_name}</strong><span>p. {citation.page_number}{citation.header_page && citation.header_page !== citation.page_number ? ` · en-tête p. ${citation.header_page}` : ''}</span></div>
                       {citation.quote && <p>« {citation.quote} »</p>}
                     </div>
                   ))}
                 </div>
               )}
               {message.isFound === false && (
-                <span className="assistant-absence"><AlertCircle size={13} aria-hidden="true" /> Information non trouvée dans ce dossier</span>
+                <span className="assistant-absence"><AlertCircle size={13} aria-hidden="true" /> Preuves insuffisantes dans ce dossier</span>
               )}
             </div>
           </div>
