@@ -249,11 +249,18 @@ export const api = {
   },
 
   // Assistant
-  askAssistant: async (projectId, question) => {
+  assistantHistory: async (projectId, conversationId = '') => {
+    const path = conversationId ? '/' + encodeURIComponent(conversationId) : '';
+    return handleResponse(await apiFetch(API_BASE + '/assistant/conversations/' + encodeURIComponent(projectId) + path, {
+      headers: getHeaders(), cache: 'no-store'
+    }));
+  },
+
+  askAssistant: async (projectId, question, conversationId) => {
     const res = await apiFetch(`${API_BASE}/assistant/ask`, {
       method: 'POST',
       headers: getHeaders(),
-      body: JSON.stringify({ project_id: projectId, question })
+      body: JSON.stringify({ project_id: projectId, question, conversation_id: conversationId || null })
     });
     return handleResponse(res);
   },

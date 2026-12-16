@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.services import groq
 from app.services.grounding import relevant, supported
-from app.services.permissions import can_manage
+from app.services.permissions import can_manage, require_active
 from app.services.permissions import published_dossier
 from app.models.project import Project
 from app.models.user import User
@@ -30,14 +30,14 @@ def missing_response(mode: str) -> Dict[str, Any]:
 
 
 class AIAssistantService:
-    def answer_question(
-        self, db: Session, user: User, project_id: str, question: str
-    ) -> Dict[str, Any]:
+    @staticmethod
+    def dossier(db: Session, user: User, project_id: str):
         project = db.query(Project).filter(Project.id == project_id).first()
         if not project:
             raise HTTPException(status_code=404, detail="Projet introuvable")
 
         if can_manage(user, project):
+            require_active(project)
             version = db.query(ProjectVersion).filter_by(
                 id=project.current_version_id, project_id=project.id
             ).first()
@@ -46,6 +46,12 @@ class AIAssistantService:
         if not version:
             raise HTTPException(status_code=404, detail="Aucune version publiée avec documents disponibles pour ce projet.")
 
+        return project, version
+
+    def answer_question(
+        self, db: Session, user: User, project_id: str, question: str
+    ) -> Dict[str, Any]:
+        project, version = self.dossier(db, user, project_id)
         title = version.title or project.title
         if re.fullmatch(r"(?:hi|hello|hey|bonjour|bonsoir|salut|salam|coucou|cc)[\s!?.]*", question.casefold()):
             return {

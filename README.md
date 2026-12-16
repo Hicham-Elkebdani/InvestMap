@@ -8,7 +8,7 @@ Sur cette machine, pour la première activation du compte administrateur déjà 
 
 Pour lancer l’application après un arrêt, utiliser `.\start_backend.ps1` et ouvrir [InvestMap en local](http://127.0.0.1:8000). Les anciens profils de démonstration ne permettent pas de se connecter par simple adresse en mode Supabase. Les autres profils importés restent sans identité Auth tant que leur propriétaire n’a pas été vérifié. Les nouvelles inscriptions utilisent la confirmation par e-mail du projet et la validation des investisseurs par l’administrateur.
 
-Les fichiers PDF, les vidéos et les images des projets sont dans `documents`, `reels` et `project-images`. Le backend fournit des liens temporaires aux utilisateurs autorisés. Le catalogue public conserve ses illustrations de secours. Les passages sont stockés dans PostgreSQL et la recherche reste lexicale. La colonne vectorielle est prête pour de futurs embeddings.
+Les fichiers PDF, les vidéos et les images des projets sont dans `documents`, `reels` et `project-images`. Le backend fournit des liens temporaires aux utilisateurs autorisés. Le catalogue public conserve ses illustrations de secours. Les passages sont stockés dans PostgreSQL. L’assistant combine recherche lexicale et pgvector avec MiniLM local. Voir [l’installation et les tests de la phase 4](docs/phase-4.md).
 
 ### Migration vers un nouveau projet vide
 
@@ -83,7 +83,7 @@ Set-Location -Path "backend"
 
 La [phase 3](docs/phase-3.md) réutilise la clé et le modèle Groq de l’assistant. Quand Groq est actif, chaque préparation de dossier peut transmettre des extraits de texte des pièces de la version traitée à l’API. Groq propose des faits et leur ordre dans le résumé. Le serveur vérifie les citations et traite les montants localement. Sans clé ou en démonstration, la préparation utilise uniquement les règles locales.
 
-Le PDF est découpé en passages avec leur numéro de page. Lorsqu'un utilisateur autorisé pose une question, le backend recherche localement les passages pertinents uniquement dans les documents de la version du projet à laquelle il a accès. Avec Groq activé, il demande au modèle une réponse avec les identifiants de ses sources. Le backend vérifie ces identifiants avant de renvoyer les citations. Si aucun passage ne répond, il signale l'absence d'information.
+Le PDF est découpé en passages avec leur numéro de page. Lorsqu'un utilisateur autorisé pose une question, le backend recherche localement les passages pertinents uniquement dans les documents de la version du projet à laquelle il a accès. Avec Groq activé, il demande au modèle une réponse avec les identifiants de ses sources. Le backend vérifie les identifiants et compare chaque phrase aux extraits cités avant de répondre. Si les preuves manquent, il le signale. L’historique est privé et limité à la version accessible du dossier.
 
 Pour activer Groq, renseignez la clé existante dans le fichier privé `.env` à la racine ou définissez ces variables dans le terminal qui démarre le backend.
 

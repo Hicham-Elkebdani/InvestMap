@@ -29,7 +29,8 @@ Le porteur, l'investisseur et l'administrateur utilisent une interface **React +
 1. Un visiteur parcourt les projets publiés et les reels. Un investisseur se connecte pour accéder aux actions réservées à son rôle.
 2. Avant une question portant sur un dossier confidentiel, FastAPI vérifie la validation de l'investisseur et son autorisation pour **ce projet**.
 3. L'assistant retrouve uniquement les passages autorisés, avec le nom du document et le numéro de page.
-4. **Groq** rédige une réponse à partir de ces passages. Le serveur vérifie les identifiants cités. Si le dossier ne contient pas la réponse, l’assistant indique que l’information est absente.
+4. **Groq**, s’il est activé, sélectionne des phrases entières. Le serveur vérifie leur correspondance avec les sources. À défaut de preuves suffisantes, l’assistant le signale.
+5. L’utilisateur peut reprendre une conversation ou en créer une. Le serveur revérifie les droits, la version et les documents avant toute reprise. Voir la [phase 4](docs/phase-4.md).
 5. L'investisseur peut demander une mise en relation ; le porteur accepte ou refuse la demande.
 
 ## 4. Différence avec le MVP actuel

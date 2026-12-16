@@ -2,6 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Bot, FileText, LockKeyhole, Send, Sparkles } from 'lucide-react';
 import { api } from '../api';
 
+function answerMessage(response) {
+  return {
+    sender: 'assistant', text: response.answer, citations: response.citations || [],
+    isFound: response.is_found_in_dossier,
+  };
+}
+
 export default function AssistantChat({ project, currentUser }) {
   const hasDocument = project.document?.processing_status === 'completed';
   const isAuthorized = Boolean(currentUser && project.is_authorized);
@@ -21,6 +28,9 @@ export default function AssistantChat({ project, currentUser }) {
   const [inputQuestion, setInputQuestion] = useState('');
   const [sampleQuestions, setSampleQuestions] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [conversationId, setConversationId] = useState('');
+  const [threads, setThreads] = useState([]);
+  const welcome = useRef(messages[0]);
   const messagesRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -38,6 +48,51 @@ export default function AssistantChat({ project, currentUser }) {
     if (canAsk) inputRef.current?.focus();
   }, [canAsk]);
 
+  useEffect(() => {
+    if (!canAsk || isLoading) return;
+    let current = true;
+    const refresh = async () => {
+      try {
+        const list = await api.assistantHistory(project.id);
+        if (!current) return;
+        setThreads(list);
+        if (conversationId && !list.some(item => item.id === conversationId)) {
+          setMessages([welcome.current]);
+          setConversationId('');
+          setInputQuestion('');
+        }
+      } catch (error) {
+        if (!current) return;
+        setThreads([]);
+        setConversationId('');
+        setMessages([{ sender: 'assistant', isError: true, text: error.message }]);
+      }
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    return () => { current = false; window.removeEventListener('focus', refresh); };
+  }, [canAsk, project.id, conversationId, isLoading]);
+
+  const openThread = async (id) => {
+    setMessages([welcome.current]);
+    setInputQuestion('');
+    setConversationId(id);
+    if (!id) return;
+    setIsLoading(true);
+    try {
+      const turns = await api.assistantHistory(project.id, id);
+      setMessages(turns.flatMap(turn => [
+        { sender: 'user', text: turn.question }, answerMessage(turn.response),
+      ]));
+    } catch (error) {
+      setConversationId('');
+      setThreads([]);
+      setMessages([{ sender: 'assistant', isError: true, text: error.message }]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   const handleSend = async (questionText) => {
     const question = (questionText || inputQuestion).trim();
     if (!question || isLoading || !canAsk) return;
@@ -47,18 +102,16 @@ export default function AssistantChat({ project, currentUser }) {
     setIsLoading(true);
 
     try {
-      const response = await api.askAssistant(project.id, question);
-      setMessages((previous) => [...previous, {
-        sender: 'assistant',
-        text: response.answer,
-        citations: response.citations || [],
-        isFound: response.is_found_in_dossier,
-      }]);
+      const response = await api.askAssistant(project.id, question, conversationId);
+      setConversationId(response.conversation_id);
+      setMessages((previous) => [...previous, answerMessage(response)]);
     } catch (error) {
-      setMessages((previous) => [...previous, {
+      setConversationId('');
+      setThreads([]);
+      setMessages([{
         sender: 'assistant',
         isError: true,
-        text: `Je ne peux pas accéder à ce dossier pour le moment. ${error.message}`,
+        text: error.message,
       }]);
     } finally {
       setIsLoading(false);
@@ -89,7 +142,24 @@ export default function AssistantChat({ project, currentUser }) {
         </div>
       )}
 
-      {canAsk && sampleQuestions.length > 0 && (
+      {canAsk && threads.length > 0 && (
+        <div className="assistant-history">
+          <select aria-label="Historique de ce dossier" disabled={isLoading}
+                  value={conversationId} onChange={event => openThread(event.target.value)}>
+            <option value="">Nouvelle conversation</option>
+            {threads.map(thread => (
+              <option key={thread.id} value={thread.id}>
+                {thread.title} · {new Date(thread.updated_at).toLocaleString('fr-FR')}
+              </option>
+            ))}
+          </select>
+          <button type="button" disabled={isLoading || !conversationId} onClick={() => openThread('')}>
+            + Nouvelle
+          </button>
+        </div>
+      )}
+
+      {canAsk && !conversationId && sampleQuestions.length > 0 && (
         <div className="assistant-suggestions">
           <span><Sparkles size={14} aria-hidden="true" /> Questions suggérées</span>
           <div className="assistant-suggestion-list">

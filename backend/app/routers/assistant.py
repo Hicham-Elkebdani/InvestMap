@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.user import User
-from app.services.ai_assistant import ai_assistant_service
+from app.services import conversations
 from app.routers.auth import get_current_user
 
 router = APIRouter(prefix="/assistant", tags=["Assistant Investisseur"])
@@ -11,22 +11,35 @@ router = APIRouter(prefix="/assistant", tags=["Assistant Investisseur"])
 class AskQuestionRequest(BaseModel):
     project_id: str
     question: str = Field(max_length=800)
+    conversation_id: str | None = Field(default=None, min_length=1, max_length=36)
 
 @router.post("/ask")
 def ask_question(
     data: AskQuestionRequest,
+    response: Response,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
     if not data.question.strip():
         raise HTTPException(status_code=400, detail="La question ne peut pas être vide.")
 
-    return ai_assistant_service.answer_question(
-        db=db,
-        user=current_user,
-        project_id=data.project_id,
-        question=data.question.strip()
-    )
+    response.headers["Cache-Control"] = "no-store"
+    return conversations.ask(db, current_user, data.project_id, data.question.strip(), data.conversation_id)
+
+
+@router.get("/conversations/{project_id}")
+def list_conversations(project_id: str, response: Response, db: Session = Depends(get_db),
+                       user: User = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store"
+    return conversations.conversations(db, user, project_id)
+
+
+@router.get("/conversations/{project_id}/{conversation_id}")
+def read_conversation(project_id: str, conversation_id: str, response: Response,
+                      db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store"
+    return conversations.history(db, user, project_id, conversation_id)
+
 
 @router.get("/sample-questions/{project_id}")
 def get_sample_questions(project_id: str):

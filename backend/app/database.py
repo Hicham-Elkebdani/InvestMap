@@ -42,6 +42,7 @@ def init_db():
     import app.models.authorization
     import app.models.contact_request
     import app.models.audit_log
+    import app.models.assistant_turn
     
     if settings.INVESTMAP_SUPABASE:
         with engine.connect() as connection:
