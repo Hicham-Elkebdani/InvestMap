@@ -44,6 +44,7 @@ def init_db():
     import app.models.audit_log
     import app.models.assistant_turn
     import app.models.selection
+    import app.models.notification
     
     if settings.INVESTMAP_SUPABASE:
         with engine.connect() as connection:

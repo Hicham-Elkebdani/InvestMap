@@ -9,12 +9,12 @@ import {
   Menu, 
   X,
   ChevronDown,
-  Bell,
   Sparkles,
   Award,
   Moon,
   Sun
 } from 'lucide-react';
+import Notifications from './Notifications';
 import InvestMapLogo from './InvestMapLogo';
 
 export default function Navbar({ 
@@ -123,6 +123,7 @@ export default function Navbar({
           )}
         </nav>
 
+        {currentUser && <Notifications key={currentUser.id} navigate={setCurrentView} />}
         {/* Right: Authentication & User Actions */}
         <div className="hidden xl:flex items-center gap-3">
           <button onClick={toggleTheme} className="theme-toggle" aria-label={theme === 'dark' ? 'Activer le mode clair' : 'Activer le mode sombre'} title={theme === 'dark' ? 'Mode clair' : 'Mode sombre'}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>

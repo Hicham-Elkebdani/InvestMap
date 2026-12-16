@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.project import Project
 from app.models.selection import Selection
+from app.models.notification import Notification
+from app.services import notifications  # enregistre les événements de SessionLocal
 from app.models.user import Preferences, User
 from app.models.version import ProjectVersion
 from app.routers.auth import get_current_user
@@ -107,3 +109,25 @@ def preferences(data: Criteria, db: Session = Depends(get_db), user: User = Depe
     user.preferences.investment_filters = data.model_dump_json()
     db.commit()
     return suggestions(db, user)
+
+
+@router.get("/notifications")
+def inbox(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    rows = db.query(Notification).filter_by(user_id=user.id).order_by(Notification.created_at.desc())
+    return [dict(id=n.id, label=n.label, is_read=n.is_read, destination=n.destination,
+                 created_at=n.created_at) for n in rows]
+
+
+class ReadState(BaseModel):
+    is_read: bool
+
+
+@router.put("/notifications/{notification_id}")
+def mark(notification_id: str, data: ReadState, db: Session = Depends(get_db),
+         user: User = Depends(get_current_user)):
+    row = db.query(Notification).filter_by(id=notification_id, user_id=user.id).first()
+    if not row:
+        raise HTTPException(404, "Notification introuvable.")
+    row.is_read = data.is_read
+    db.commit()
+    return data
