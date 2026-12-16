@@ -12,6 +12,8 @@ class Passage(Base):
     version_id = Column(String, ForeignKey("project_versions.id"), nullable=False)
     document_id = Column(String, ForeignKey("documents.id"), nullable=False)
     page_number = Column(Integer, nullable=False)
+    position = Column(Integer)
+    header_page = Column(Integer)
     section_title = Column(String, nullable=True)
     content = Column(Text, nullable=False)
     embedding_json = Column(Text, nullable=True)  # JSON serialized vector

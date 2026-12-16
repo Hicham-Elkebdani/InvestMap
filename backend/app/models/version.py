@@ -23,6 +23,7 @@ class ProjectVersion(Base):
     currency = Column(String, default="DH")
     
     # JSON-encoded structures
+    manual_fields = Column(Text)
     extracted_facts = Column(Text, default="{}")
     missing_fields = Column(Text, default="[]")
     clarification_questions = Column(Text, default="[]")
