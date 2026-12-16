@@ -151,3 +151,10 @@ investmap/
 - **Copie manuelle :** copier uniquement un fichier dans `storage/reels/` ne suffit pas. La plateforme lit aussi la fiche de la vidéo dans la base de données et vérifie son statut de publication ainsi que celui du projet. Pour les vidéos de démonstration déjà référencées, les fichiers sont `storage/reels/smartdrop_reel.mp4` et `storage/reels/argania_reel.mp4`.
 
 Les photographies des projets sont des **photos d’illustration réelles** hébergées par Unsplash. Elles ne représentent pas les entreprises elles-mêmes. Une connexion Internet est nécessaire pour les charger ; les visuels locaux dans `frontend/public/images/projects/` servent de secours. Sources : [irrigation](https://unsplash.com/photos/a-sprinkler-spraying-water-on-a-green-field-6DMht7wYt6g), [solaire](https://unsplash.com/photos/a-large-array-of-solar-panels-in-a-desert-Ss73u_UKr3U), [arganier](https://unsplash.com/photos/VH7rArN3HOY), [logistique](https://unsplash.com/photos/a-white-delivery-truck-parked-in-a-warehouse-M-Owv7Ax-dE), [paiement](https://unsplash.com/photos/a-woman-is-making-a-card-payment-h8uuH7h17Ds).
+
+
+## Phase 5 — Expérience utilisateur
+
+Retrouvez les favoris, le comparateur, les recommandations et les échanges dans
+**Ma sélection**. Les tableaux de bord dépendent du rôle connecté. La cloche
+regroupe les notifications privées. Voir les [parcours et tests](docs/phase-5.md).

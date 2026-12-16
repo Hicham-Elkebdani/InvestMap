@@ -260,7 +260,14 @@ def get_project_detail(
         if not can_manage(current_user, project):
             raise HTTPException(status_code=403, detail="Ce projet n'est pas encore accessible au public.")
 
-    return project_to_dict(project, current_user, db)
+    result = project_to_dict(project, current_user, db)
+    if project.status == "published" and not can_manage(current_user, project):
+        # Ne pas changer la date de modification éditoriale ni enregistrer de visiteur.
+        db.query(Project).filter_by(id=project.id, status="published").update(
+            {Project.public_views: Project.public_views + 1, Project.updated_at: Project.updated_at},
+            synchronize_session=False)
+        db.commit()
+    return result
 
 @router.post("/{project_id}/access", status_code=201)
 def request_access(project_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):

@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Column, String, DateTime, ForeignKey
+from sqlalchemy import Integer, Column, String, DateTime, ForeignKey
 from sqlalchemy.orm import relationship
 from app.database import Base
 from app.models.funding import Funding
@@ -19,6 +19,7 @@ class Project(Funding, Base):
     reliability_score = Column(String, default="98/100")
     cri_label = Column(String, default="Validé CRI")
     status = Column(String, nullable=False, default="draft")  # draft, submitted, changes_requested, published, withdrawn
+    public_views = Column(Integer, nullable=False, default=0)
     current_version_id = Column(String, nullable=True)
     owner_id = Column(String, ForeignKey("users.id"), nullable=False)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))

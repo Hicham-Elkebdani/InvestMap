@@ -3,6 +3,7 @@ import { RequestAccess, ManageAccess } from './components/Access';
 import Profile from './components/Profile';
 import { MySelection, SaveActions, SelectionProvider } from './components/Selections';
 import { Thread } from './components/Messages';
+import Dashboard from './components/Dashboard';
 import Navbar from './components/Navbar';
 import ProjectCard, { formatDirhams } from './components/ProjectCard';
 import FeaturedHeroCard from './components/FeaturedHeroCard';
@@ -62,6 +63,7 @@ export default function App() {
   const [factReviewModalOpen, setFactReviewModalOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState('register'); // 'register' or 'login'
+  const [resumeId, setResumeId] = useState('');
   const [chatOpen, setChatOpen] = useState(false);
   const [uploadingReelProjId, setUploadingReelProjId] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -163,12 +165,21 @@ export default function App() {
     const id = typeof projOrId === 'string' ? projOrId : projOrId.id;
     try {
       const full = await api.getProject(id);
+      setResumeId('');
       setSelectedProject(full);
       setCurrentView('project_detail');
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      return full;
     } catch (e) {
       alert(e.message);
     }
+  };
+
+  const resumeDiscussion = async row => {
+    const project = await handleSelectProject(row.project_id);
+    if (!project) return;
+    setResumeId(row.id);
+    setChatOpen(true);
   };
 
   const handleAskIAFromCard = async (project) => {
@@ -551,6 +562,7 @@ export default function App() {
           Gérez votre projet, déposez votre pitch deck pour extraction IA automatique, validez la fiche structurée et répondez aux investisseurs intéressés.
         </p>
       </div>
+      <Dashboard key={currentUser.id} revision={owned} />
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-5 space-y-6">
@@ -801,6 +813,7 @@ export default function App() {
           Validation des dossiers de projets, modération des Reels de pitch, habilitation KYC des investisseurs et journal d'audit.
         </p>
       </div>
+      <Dashboard key={currentUser.id} revision={auditLogs} />
 
       <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-4">
         <h3 className="font-bold text-sm text-slate-900 uppercase tracking-wider flex items-center justify-between">
@@ -900,9 +913,9 @@ export default function App() {
               onBack={() => setCurrentView('catalogue')}
             />
           )}
-          {currentView === 'porteur' && renderPorteurDashboard()}
-          {currentView === 'admin' && renderAdmin()}
-          {currentView === 'selection' && currentUser && <MySelection user={currentUser} onSelect={handleSelectProject} onExplore={() => setCurrentView('catalogue')} />}
+          {currentView === 'porteur' && currentUser?.role === 'porteur' && renderPorteurDashboard()}
+          {currentView === 'admin' && currentUser?.role === 'admin' && renderAdmin()}
+          {currentView === 'selection' && currentUser && <MySelection user={currentUser} onResume={resumeDiscussion} onSelect={handleSelectProject} onExplore={() => setCurrentView('catalogue')} />}
         </main>
         </SelectionProvider>
       </div>
@@ -927,7 +940,7 @@ export default function App() {
             <span className="chat-header-copy"><strong>Assistant InvestMap</strong><small>Réponses sur les projets et leurs dossiers</small></span>
             <button className="chat-close" onClick={() => setChatOpen(false)} aria-label="Fermer l’assistant"><X size={18} /></button>
           </div>
-          {selectedProject ? <AssistantChat key={[currentUser?.id, selectedProject.id, selectedProject.current_version?.id, selectedProject.is_authorized, selectedProject.document?.id, selectedProject.document?.processing_status].join('/')} project={selectedProject} currentUser={currentUser} /> : <div className="chat-project-picker"><strong>Choisissez un projet</strong><p>Sélectionnez le dossier sur lequel vous souhaitez poser une question.</p><div>{projects.map(project => <button key={project.id} onClick={() => handleSelectProject(project)}><span>{project.title}</span><ArrowRight size={16} aria-hidden="true" /></button>)}</div></div>}
+          {selectedProject ? <AssistantChat initialThread={resumeId} key={[resumeId, currentUser?.id, selectedProject.id, selectedProject.current_version?.id, selectedProject.is_authorized, selectedProject.document?.id, selectedProject.document?.processing_status].join('/')} project={selectedProject} currentUser={currentUser} /> : <div className="chat-project-picker"><strong>Choisissez un projet</strong><p>Sélectionnez le dossier sur lequel vous souhaitez poser une question.</p><div>{projects.map(project => <button key={project.id} onClick={() => handleSelectProject(project)}><span>{project.title}</span><ArrowRight size={16} aria-hidden="true" /></button>)}</div></div>}
         </div>}
         <button className="chat-trigger" onClick={() => setChatOpen(open => !open)} aria-label={chatOpen ? 'Fermer l’assistant' : 'Ouvrir l’assistant'} aria-expanded={chatOpen} aria-controls={chatOpen ? 'investmap-chat' : undefined}>{chatOpen ? <X size={24} /> : <Bot size={26} />}</button>
       </div>

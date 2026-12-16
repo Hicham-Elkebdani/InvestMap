@@ -11,7 +11,7 @@ from app.database import get_db
 from app.models.project import Project
 from app.models.selection import Selection
 from app.models.notification import Notification
-from app.services import notifications  # enregistre les événements de SessionLocal
+from app.services import dashboard, notifications  # enregistre les événements de SessionLocal
 from app.models.user import Preferences, User
 from app.models.version import ProjectVersion
 from app.routers.auth import get_current_user
@@ -131,3 +131,14 @@ def mark(notification_id: str, data: ReadState, db: Session = Depends(get_db),
     row.is_read = data.is_read
     db.commit()
     return data
+
+
+@router.get("/dashboard")
+def summary(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    if user.role == "porteur":
+        return dashboard.owner_summary(db, user)
+    if user.role == "investisseur":
+        return dashboard.investor_summary(db, user, selections(db, user))
+    if user.role == "admin":
+        return dashboard.admin_summary(db)
+    raise HTTPException(403, "Rôle non autorisé.")

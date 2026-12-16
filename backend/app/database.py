@@ -55,7 +55,7 @@ def init_db():
             with engine.begin() as conn:
                 for table, fields in {"passages": {"position": "INTEGER", "header_page": "INTEGER"},
                                       "preferences": {"investment_filters": "VARCHAR"},
-                                      "projects": {"amount_unknown": "BOOLEAN NOT NULL DEFAULT 0"},
+                                      "projects": {"public_views": "INTEGER NOT NULL DEFAULT 0", "amount_unknown": "BOOLEAN NOT NULL DEFAULT 0"},
                                       "project_versions": {"manual_fields": "TEXT", "amount_unknown": "BOOLEAN NOT NULL DEFAULT 0"}}.items():
                     present = {r[1] for r in conn.exec_driver_sql(f"PRAGMA table_info({table})")}
                     for key, sql_type in fields.items():

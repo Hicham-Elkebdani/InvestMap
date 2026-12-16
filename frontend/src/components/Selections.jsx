@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
+import Dashboard from './Dashboard';
 import { SentRequests } from './Messages';
 import { Bookmark, Columns2 } from 'lucide-react';
 import { accountRequest } from '../api';
@@ -62,7 +63,7 @@ export function SaveActions({ id }) {
   </div>;
 }
 
-function Comparison({ rows, onSelect }) {
+export function Comparison({ rows, onSelect }) {
   const fields = [['sector', 'Secteur'], ['region', 'Région'], ['stage', 'Stade'], ['target_amount_dh', 'Financement']];
   return <section className="rounded-2xl border border-slate-200 bg-white p-5">
     <h2 className="font-bold text-lg mb-3">Comparateur ({rows.length})</h2>
@@ -138,7 +139,7 @@ function Recommendations({ onSelect }) {
   </section>;
 }
 
-export function MySelection({ onSelect, onExplore, user }) {
+export function MySelection({ onSelect, onExplore, user, onResume }) {
   const { items } = useContext(Saved);
   const favorites = items.filter(x => x.kind === 'favorite');
   return <div className="py-8 space-y-6">
@@ -146,6 +147,7 @@ export function MySelection({ onSelect, onExplore, user }) {
       <h1 className="text-2xl font-black text-slate-900">Ma sélection</h1>
       <button className="font-bold text-emerald-700" onClick={onExplore}>Explorer le catalogue →</button>
     </div>
+    {user.role === 'investisseur' && <Dashboard revision={items} onResume={onResume} />}
     {user.role === 'investisseur' && <Recommendations onSelect={onSelect} />}
     {user.role === 'investisseur' && <SentRequests />}
     <Comparison rows={items.filter(x => x.kind === 'comparison')} onSelect={onSelect} />
