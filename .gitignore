@@ -8,3 +8,4 @@ __pycache__/
 .pytest_cache/
 *.pyc
 storage/project-images/covers/
+.rag-models/

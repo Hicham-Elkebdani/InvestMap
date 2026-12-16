@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from uuid import NAMESPACE_URL, uuid5
 
 from app.models.passage import Passage
+from app.services.embeddings import embed_rows
 from app.services.agents.reader import page_text
 
 MAX_CHARS = 600
@@ -102,6 +103,7 @@ def index_document(db, document, pages):
             page_number=chunk.page, header_page=chunk.header_page, section_title=chunk.section,
             content=chunk.text,
         ))
+    embed_rows(rows)
     db.query(Passage).filter_by(project_id=document.project_id, version_id=document.version_id,
                                 document_id=document.id).delete(synchronize_session="fetch")
     db.add_all(rows)

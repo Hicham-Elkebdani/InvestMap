@@ -19,21 +19,19 @@ def get_auth_token(email: str) -> str:
 
 def test_reprocess_does_not_duplicate_passages():
     token_porteur = get_auth_token("porteur@investmap.ma")
-    
-    db = SessionLocal()
-    try:
-        initial_passages_count = db.query(Passage).filter(Passage.project_id == "proj-smartdrop-fes-001").count()
-        assert initial_passages_count > 0
 
-        # Relancer le traitement du document
+    def reprocess():
         res = client.post(
             "/api/documents/doc-smartdrop-bp-001/reprocess",
             headers={"Authorization": f"Bearer {token_porteur}"}
         )
         assert res.status_code == 200
+        with SessionLocal() as db:
+            return db.query(Passage.id, Passage.position, Passage.content).filter_by(
+                document_id="doc-smartdrop-bp-001"
+            ).order_by(Passage.position).all()
 
-        # Vérifier que le nombre de passages n'a pas été doublé
-        new_passages_count = db.query(Passage).filter(Passage.project_id == "proj-smartdrop-fes-001").count()
-        assert new_passages_count == initial_passages_count
-    finally:
-        db.close()
+    # Les quatre extraits manuels de la démo ne constituent pas un premier découpage du PDF.
+    first = reprocess()
+    assert first and [r.position for r in first] == list(range(len(first)))
+    assert reprocess() == first
