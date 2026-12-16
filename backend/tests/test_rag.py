@@ -57,6 +57,7 @@ def test_absent_and_revoked_access(dossier):
     db, investor = dossier
     response = ai_assistant_service.answer_question(db, investor, "project", "Quels brevets au Japon ?")
     assert response["is_found_in_dossier"] is False
+    assert response["mode"] == "no_evidence"
     assert response["citations"] == []
     db.query(InvestorAuthorization).filter_by(investor_id="investor").first().status = "revoked"
     db.commit()
@@ -124,3 +125,12 @@ def test_local_retrieval_needs_no_embedding_key(dossier, monkeypatch):
     assert first[0]["passage_id"] == second[0]["passage_id"] == "p1"
     assert db.get(Passage, "p1").embedding_json is None
     assert db.get(Passage, "p2").embedding_json is None
+
+
+def test_no_source_never_claims_live_groq(dossier, monkeypatch):
+    db, investor = dossier
+    monkeypatch.setattr(settings, "DEMO_MODE", False)
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "test-key")
+    monkeypatch.setattr("app.services.groq.chat_json", lambda *_: pytest.fail("Unexpected call"))
+    response = ai_assistant_service.answer_question(db, investor, "project", "Quels brevets au Japon ?")
+    assert response["mode"] == "no_evidence"

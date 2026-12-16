@@ -5,7 +5,7 @@ import { api } from '../api';
 function answerMessage(response) {
   return {
     sender: 'assistant', text: response.answer, citations: response.citations || [],
-    isFound: response.is_found_in_dossier,
+    isFound: response.is_found_in_dossier, mode: response.mode,
   };
 }
 
@@ -193,6 +193,8 @@ export default function AssistantChat({ project, currentUser, initialThread }) {
             {message.sender === 'assistant' && <span className="assistant-message-icon" aria-hidden="true"><Bot size={15} /></span>}
             <div className={`assistant-bubble ${message.isError ? 'is-error' : ''}`}>
               <p>{message.text}</p>
+              {message.isFound && message.mode === 'groq_live' && <small>Groq · sources vérifiées</small>}
+              {message.isFound && message.mode === 'extraction_locale' && <small>Extrait local · sans appel à Groq</small>}
               {message.citations?.length > 0 && (
                 <div className="assistant-citations">
                   <span>Sources du dossier</span>

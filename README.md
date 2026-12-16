@@ -48,10 +48,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
 ```
 
-Pour utiliser Groq, définissez `GROQ_API_KEY` et `DEMO_MODE=false` dans ce même terminal. Puis démarrez le backend :
+Pour utiliser Groq, renseignez le fichier privé `.env` selon la section ci-dessous avant de démarrer le backend.
 ```powershell
-$env:GROQ_API_KEY = "votre-cle-api"
-$env:DEMO_MODE = "false"
 Set-Location backend
 ..\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
@@ -85,16 +83,15 @@ La [phase 3](docs/phase-3.md) réutilise la clé et le modèle Groq de l’assis
 
 Le PDF est découpé en passages avec leur numéro de page. Lorsqu'un utilisateur autorisé pose une question, le backend recherche localement les passages pertinents uniquement dans les documents de la version du projet à laquelle il a accès. Avec Groq activé, il demande au modèle une réponse avec les identifiants de ses sources. Le backend vérifie les identifiants et compare chaque phrase aux extraits cités avant de répondre. Si les preuves manquent, il le signale. L’historique est privé et limité à la version accessible du dossier.
 
-Pour activer Groq, renseignez la clé existante dans le fichier privé `.env` à la racine ou définissez ces variables dans le terminal qui démarre le backend.
+Dans le fichier privé `.env` à la racine, définir `GROQ_API_KEY` avec votre clé et `DEMO_MODE=false`. Le modèle par défaut est `openai/gpt-oss-120b`. La variable `GROQ_CHAT_MODEL` permet de le modifier.
+
+Depuis la racine, vérifier la configuration avec deux appels réels facturables, sans consulter les dossiers ni écrire dans Supabase.
 
 ```powershell
-$env:GROQ_API_KEY = "votre-cle-api"
-$env:DEMO_MODE = "false"
-# Facultatif :
-$env:GROQ_CHAT_MODEL = "openai/gpt-oss-120b"
-Set-Location backend
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+.\.venv\Scripts\python.exe -B backend\check_groq.py
 ```
+
+Le contrôle échoue si Groq est indisponible, si la citation est incorrecte ou si les règles locales sont utilisées seules. Après redémarrage, `/api/health` indique via `groq_configured` si le serveur a chargé la configuration. Cette indication ne vérifie pas la clé auprès du fournisseur. Le chat précise la provenance des réponses sourcées.
 
 La clé reste sur le serveur : ne la mettez ni dans `frontend/` ni dans un fichier versionné. La recherche des passages fonctionne localement et ne nécessite pas de clé d'embeddings. Sans clé ou avec `DEMO_MODE=true`, l'assistant affiche directement l'extrait pertinent du dossier, sans génération IA. Redémarrez le backend après toute modification de ces variables. Les scans sont traités par le moteur OCR local décrit dans la [phase 3](docs/phase-3.md).
 

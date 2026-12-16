@@ -70,7 +70,7 @@ class AIAssistantService:
             )
             passages = [p for p in passages if relevant(question, p)]
             if not passages:
-                return missing_response(mode)
+                return missing_response("no_evidence")
             if live:
                 return self._call_groq(question, passages, title)
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):

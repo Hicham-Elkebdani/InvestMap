@@ -58,8 +58,10 @@ def _evidence(key, item, refs):
                 status="uncertain" if uncertain else "sourced")
 
 
-def enrich(facts, sources):
+def enrich(facts, sources, *, require_groq=False):
     if not groq.enabled():
+        if require_groq:
+            raise RuntimeError("Groq non configuré.")
         return facts, "Règles locales"
     refs = context(sources)
     if not refs:
@@ -72,6 +74,8 @@ def enrich(facts, sources):
             "excerpts": [{"id": i, "text": ref[3]} for i, ref in refs.items()],
         })
     except (httpx.HTTPError, ValueError):
+        if require_groq:
+            raise
         return facts, "Groq indisponible, règles locales"
     proposed, order = result.get("facts"), result.get("summary_keys")
     if not isinstance(proposed, dict) or not isinstance(order, list):
