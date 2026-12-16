@@ -85,7 +85,7 @@ def working_copy(db, project, actor, document_id=None):
         id=str(uuid.uuid4()), project_id=project.id, version_number=version.version_number + 1,
         summary=version.summary, detailed_description=version.detailed_description,
         team_description=version.team_description, **listing(project, version),
-        currency=version.currency, extracted_facts=version.extracted_facts,
+        currency=version.currency, manual_fields=version.manual_fields, extracted_facts=version.extracted_facts,
         missing_fields=version.missing_fields, clarification_questions=version.clarification_questions,
         status="draft",
     )
@@ -112,6 +112,7 @@ def working_copy(db, project, actor, document_id=None):
             selected = copy
         for passage in doc.passages:
             db.add(Passage(project_id=project.id, version_id=draft.id, document=copy,
+                           position=passage.position, header_page=passage.header_page,
                            page_number=passage.page_number, section_title=passage.section_title,
                            content=passage.content, embedding_json=passage.embedding_json))
     draft.extracted_facts = json.dumps(facts, ensure_ascii=False)

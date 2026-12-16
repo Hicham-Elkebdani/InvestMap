@@ -42,6 +42,7 @@ def init_db():
     import app.models.authorization
     import app.models.contact_request
     import app.models.audit_log
+    import app.models.assistant_turn
     
     if settings.INVESTMAP_SUPABASE:
         with engine.connect() as connection:
@@ -50,6 +51,12 @@ def init_db():
         Base.metadata.create_all(bind=engine)
         if engine.dialect.name == "sqlite":
             with engine.begin() as conn:
+                for table, fields in {"passages": {"position": "INTEGER", "header_page": "INTEGER"},
+                                      "project_versions": {"manual_fields": "TEXT"}}.items():
+                    present = {r[1] for r in conn.exec_driver_sql(f"PRAGMA table_info({table})")}
+                    for key, sql_type in fields.items():
+                        if key not in present:
+                            conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {key} {sql_type}")
                 columns = {col[1] for col in conn.exec_driver_sql("PRAGMA table_info(project_versions)")}
                 for field in ("title", "city", "sector", "region", "image_url"):
                     if field not in columns:

@@ -304,8 +304,12 @@ def update_project_version(
     ):
         raise HTTPException(409, "Corrigez la fiche avant de la soumettre à nouveau.")
     version, _ = working_copy(db, project, current_user)
+    manual = set(json.loads(version.manual_fields or "[]"))
     for key, value in changes.items():
+        if key in ("stage", "region", "sector", "target_amount_dh") and getattr(version, key) != value:
+            manual.add(key)
         setattr(version, key, value)
+    version.manual_fields = json.dumps(sorted(manual))
 
     db.commit()
     db.refresh(project)

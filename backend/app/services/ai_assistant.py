@@ -7,7 +7,8 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.services import groq
-from app.services.permissions import can_manage
+from app.services.grounding import relevant, supported
+from app.services.permissions import can_manage, require_active
 from app.services.permissions import published_dossier
 from app.models.project import Project
 from app.models.user import User
@@ -15,7 +16,7 @@ from app.models.version import ProjectVersion
 from app.services.vector_search import vector_search_service
 
 
-ABSENT = "Cette information est absente des documents disponibles de ce projet."
+ABSENT = "Cette information est absente ou insuffisamment étayée par les documents accessibles du projet."
 
 
 def missing_response(mode: str) -> Dict[str, Any]:
@@ -29,14 +30,14 @@ def missing_response(mode: str) -> Dict[str, Any]:
 
 
 class AIAssistantService:
-    def answer_question(
-        self, db: Session, user: User, project_id: str, question: str
-    ) -> Dict[str, Any]:
+    @staticmethod
+    def dossier(db: Session, user: User, project_id: str):
         project = db.query(Project).filter(Project.id == project_id).first()
         if not project:
             raise HTTPException(status_code=404, detail="Projet introuvable")
 
         if can_manage(user, project):
+            require_active(project)
             version = db.query(ProjectVersion).filter_by(
                 id=project.current_version_id, project_id=project.id
             ).first()
@@ -45,6 +46,12 @@ class AIAssistantService:
         if not version:
             raise HTTPException(status_code=404, detail="Aucune version publiée avec documents disponibles pour ce projet.")
 
+        return project, version
+
+    def answer_question(
+        self, db: Session, user: User, project_id: str, question: str
+    ) -> Dict[str, Any]:
+        project, version = self.dossier(db, user, project_id)
         title = version.title or project.title
         if re.fullmatch(r"(?:hi|hello|hey|bonjour|bonsoir|salut|salam|coucou|cc)[\s!?.]*", question.casefold()):
             return {
@@ -61,6 +68,7 @@ class AIAssistantService:
             passages = vector_search_service.search_passages(
                 db=db, project_id=project_id, version_id=version.id, query=question, limit=4
             )
+            passages = [p for p in passages if relevant(question, p)]
             if not passages:
                 return missing_response(mode)
             if live:
@@ -83,7 +91,9 @@ class AIAssistantService:
             "document_id": passage["document_id"],
             "document_name": passage["document_name"],
             "page_number": passage["page_number"],
-            "quote": passage["content"][:500],
+            "quote": passage["content"],
+            "header_page": passage.get("header_page"),
+            "passage_id": passage["passage_id"],
         }
 
     def _call_groq(
@@ -100,21 +110,25 @@ class AIAssistantService:
             "à la question, réponds avec found=false. Renvoie un objet JSON avec "
             "answer (texte), found (booléen), passage_ids (liste des IDs des passages "
             "qui soutiennent directement chaque fait de la réponse). "
-            "N'ajoute pas de citation dans answer.",
+            "Dans answer, recopie uniquement des phrases complètes, mot pour mot, sans "
+            "modifier les unités ou les nombres. Pour un tableau, inclus toutes les lignes, "
+            "en-tête compris. N'ajoute pas de citation dans answer.",
             {"project": project_title, "question": question, "passages": context},
         )
 
         by_id = {p["passage_id"]: p for p in passages}
-        selected = []
-        for passage_id in result.get("passage_ids", []):
-            if passage_id in by_id and passage_id not in selected:
-                selected.append(passage_id)
+        ids = result.get("passage_ids")
         answer = result.get("answer")
-        if result.get("found") is not True or not isinstance(answer, str) or not answer.strip() or not selected:
+        if (result.get("found") is not True or not isinstance(answer, str) or not answer.strip()
+                or not isinstance(ids, list) or not ids
+                or not all(isinstance(pid, str) and pid in by_id for pid in ids)):
+            return missing_response("groq_live")
+        selected = [by_id[pid] for pid in dict.fromkeys(ids)]
+        if not supported(question, answer, selected):
             return missing_response("groq_live")
         return {
             "answer": answer.strip(),
-            "citations": [self._citation(by_id[passage_id]) for passage_id in selected],
+            "citations": [self._citation(p) for p in selected],
             "is_found_in_dossier": True,
             "confidence": None,
             "mode": "groq_live",

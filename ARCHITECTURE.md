@@ -83,10 +83,9 @@ L’administrateur reste responsable de la publication.
 2. Le backend vérifie :
    - Que `user.role == "investisseur"` ET `user.investor_status == "validated"`.
    - Qu'une autorisation active existe dans `investor_authorizations` pour ce projet.
-3. Recherche des passages textuels pertinents de la version publiée.
-4. Génération de la réponse :
-   - Si la réponse est présente dans le document : formulation claire citant le document et le numéro de page.
-   - **Si l'information est absente** (ex : brevets déposés en Asie) : le moteur déclare formellement que l'information est absente du dossier, conformément aux exigences d'audit.
+3. Fusion des résultats lexicaux et sémantiques (MiniLM local, pgvector), puis reclassement. Pour le porteur et l’administration, la version courante du projet actif sert de référence.
+4. Le serveur cite l’extrait ou contrôle les phrases proposées par Groq. Une preuve insuffisante entraîne une réponse sans affirmation ni citation.
+5. Chaque tour est conservé dans `assistant_turns`. La consultation revérifie les droits et le périmètre des documents. Voir la [phase 4](docs/phase-4.md).
 
 ---
 
