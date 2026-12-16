@@ -53,6 +53,7 @@ def init_db():
         if engine.dialect.name == "sqlite":
             with engine.begin() as conn:
                 for table, fields in {"passages": {"position": "INTEGER", "header_page": "INTEGER"},
+                                      "preferences": {"investment_filters": "VARCHAR"},
                                       "projects": {"amount_unknown": "BOOLEAN NOT NULL DEFAULT 0"},
                                       "project_versions": {"manual_fields": "TEXT", "amount_unknown": "BOOLEAN NOT NULL DEFAULT 0"}}.items():
                     present = {r[1] for r in conn.exec_driver_sql(f"PRAGMA table_info({table})")}

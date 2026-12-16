@@ -908,7 +908,7 @@ export default function App() {
           )}
           {currentView === 'porteur' && renderPorteurDashboard()}
           {currentView === 'admin' && renderAdmin()}
-          {currentView === 'selection' && currentUser && <MySelection onSelect={handleSelectProject} onExplore={() => setCurrentView('catalogue')} />}
+          {currentView === 'selection' && currentUser && <MySelection user={currentUser} onSelect={handleSelectProject} onExplore={() => setCurrentView('catalogue')} />}
         </main>
         </SelectionProvider>
       </div>

@@ -85,7 +85,59 @@ function Comparison({ rows, onSelect }) {
   </section>;
 }
 
-export function MySelection({ onSelect, onExplore }) {
+function Recommendations({ onSelect }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const url = '/workspace/recommendations';
+  useEffect(() => {
+    accountRequest(url).then(setData).catch(err => setError(err.message));
+  }, []);
+
+  async function apply(event) {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    values.ceiling = values.ceiling === '' ? null : Number(values.ceiling);
+    setBusy(true);
+    setError('');
+    try { setData(await accountRequest(url, 'PUT', values)); }
+    catch (err) { setError(err.message); }
+    finally { setBusy(false); }
+  }
+
+  return <section className="space-y-4">
+    <h2 className="font-bold text-lg">Pour vous</h2>
+    {error && <p role="alert">{error}</p>}
+    {data && <>
+      <form onSubmit={apply} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end">
+        {Object.entries({ sector: 'Secteur', region: 'Région', stage: 'Stade' }).map(([key, label]) =>
+          <label key={key} className="text-xs font-bold">{label}
+            <select name={key} defaultValue={data.criteria[key]} className="mt-2 w-full rounded-xl border border-slate-200 bg-white p-3">
+              <option value="">Sans préférence</option>
+              {[...new Set([...data.options[key], data.criteria[key]])].filter(Boolean).map(v => <option key={v}>{v}</option>)}
+            </select>
+          </label>)}
+        <label className="text-xs font-bold">Budget maximal (DH)
+          <input name="ceiling" type="number" min="0" step="any" placeholder="Sans plafond" defaultValue={data.criteria.ceiling ?? ''}
+            className="mt-2 w-full rounded-xl border border-slate-200 bg-white p-3" />
+        </label>
+        <button disabled={busy} className="rounded-xl bg-emerald-800 p-3 text-white text-xs font-bold">Enregistrer mes critères</button>
+      </form>
+      <p className="text-sm">{data.personalized ? 'Projets classés par nombre de critères correspondants.' :
+        'Aucune correspondance personnalisée. Découvrez les projets publiés.'}</p>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {data.projects.map(p => <article key={p.id} className="rounded-2xl bg-white border border-slate-200 px-5 pt-4">
+          <button className="font-bold text-left text-emerald-700" onClick={() => onSelect(p.id)}>{p.title} →</button>
+          <p className="my-2 text-sm">{formatDirhams(p.target_amount_dh)} · {p.region}</p>
+          <p className="text-xs text-slate-500">{p.reasons.join(' • ') || p.sector}</p>
+          <SaveActions id={p.id} />
+        </article>)}
+      </div>
+    </>}
+  </section>;
+}
+
+export function MySelection({ onSelect, onExplore, user }) {
   const { items } = useContext(Saved);
   const favorites = items.filter(x => x.kind === 'favorite');
   return <div className="py-8 space-y-6">
@@ -93,6 +145,7 @@ export function MySelection({ onSelect, onExplore }) {
       <h1 className="text-2xl font-black text-slate-900">Ma sélection</h1>
       <button className="font-bold text-emerald-700" onClick={onExplore}>Explorer le catalogue →</button>
     </div>
+    {user.role === 'investisseur' && <Recommendations onSelect={onSelect} />}
     <Comparison rows={items.filter(x => x.kind === 'comparison')} onSelect={onSelect} />
     <section>
       <h2 className="font-bold text-lg mb-3">Mes favoris ({favorites.length})</h2>

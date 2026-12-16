@@ -31,6 +31,7 @@ class Preferences(Base):
     phone = Column(String)
     contact_email = Column(String)
     landing = Column(String)
+    investment_filters = Column(String)
     avatar = Column(LargeBinary)
 
 
