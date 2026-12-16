@@ -71,7 +71,7 @@ def chunks(pages):
                 for row in rows:
                     for part in split_paragraph(row):
                         yield Chunk(n, section, (header + "\n" + part).strip(), origin)
-            elif (line in headings or line.isupper()) and ":" not in line and len(line) <= 85 and not re.search(r"\d+\s*DH", line, re.I):
+            elif (line in headings or line.isupper()) and ":" not in line and len(line) <= 85 and not re.search(r"\d{2,}|[.!?]$", line):
                 section = line
                 if not any(lines[start:]):
                     yield Chunk(n, section, line)
