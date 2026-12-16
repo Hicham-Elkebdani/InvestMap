@@ -155,3 +155,32 @@ Les photographies des projets sont des **photos d’illustration réelles** héb
 Retrouvez les favoris, le comparateur, les recommandations et les échanges dans
 **Ma sélection**. Les tableaux de bord dépendent du rôle connecté. La cloche
 regroupe les notifications privées. Voir les [parcours et tests](docs/phase-5.md).
+
+
+## Chat public et dossier privé
+
+Le bouton de discussion ouvre **Chat public**, accessible sans compte. Groq interprète
+la question et, pour une relance, la dernière question publique réussie. Le serveur
+applique les critères aux fiches publiées et affiche jusqu’à cinq résultats. Pour
+les questions d’aide, Groq choisit une rubrique et le serveur fournit le texte.
+Ce mode ne consulte ni les PDF, ni le profil, ni les préférences enregistrées.
+Changer de mode ou fermer le panneau efface le fil public de l’interface.
+
+**Dossier privé** demande une connexion et un dossier actif avec un PDF traité.
+L’investisseur doit être validé et autorisé pour le projet publié. Le porteur
+consulte ses versions courantes et l’administration les dossiers actifs. Le serveur
+revérifie les droits avant de restituer une conversation. Les questions privées
+et les extraits pertinents sont envoyés à Groq lorsque la clé est configurée.
+
+- `POST /api/assistant/public` accepte uniquement `question` et éventuellement
+  `previous` (600 caractères par champ). Aucun historique public dans Supabase.
+  Limites par processus de 10 demandes par minute par adresse et 60 au total.
+  Pour plusieurs instances, prévoir une limite partagée en amont. Sans Groq,
+  la route publique indique une indisponibilité.
+- `POST /api/assistant/ask` conserve le contrat privé décrit en [phase 4](docs/phase-4.md).
+  Les deux routes utilisent la configuration Groq du backend. Aucune migration
+  supplémentaire n’est requise.
+
+Tests de séparation depuis les dossiers correspondants avec
+`python -m pytest tests/test_public_chat.py tests/test_conversations.py` dans
+`backend` et `node --test tests/chat.test.mjs` dans `frontend`.

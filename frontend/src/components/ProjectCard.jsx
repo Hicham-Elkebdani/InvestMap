@@ -145,7 +145,7 @@ export default function ProjectCard({
               className="w-full py-2 px-2 rounded-xl text-[11px] font-bold text-slate-700 hover:text-emerald-800 bg-white hover:bg-emerald-50 border border-slate-200 transition flex items-center justify-center gap-1 cursor-pointer"
             >
               <MessageSquare className="w-3.5 h-3.5 text-emerald-600" />
-              <span>IA Citations</span>
+              <span>Assistant IA</span>
             </button>
 
             <button
