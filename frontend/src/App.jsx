@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { RequestAccess, ManageAccess } from './components/Access';
 import Profile from './components/Profile';
+import { MySelection, SaveActions, SelectionProvider } from './components/Selections';
 import Navbar from './components/Navbar';
 import ProjectCard, { formatDirhams } from './components/ProjectCard';
 import FeaturedHeroCard from './components/FeaturedHeroCard';
@@ -364,6 +365,7 @@ export default function App() {
           </div>
         </div>
 
+        <SaveActions id={selectedProject.id} />
         <ProjectAnalytics project={selectedProject} projects={allProjects} />
 
         {/* Content Layout */}
@@ -887,6 +889,7 @@ export default function App() {
           onOpenAuth={handleOpenAuth}
         />
 
+        <SelectionProvider key={currentUser?.id || 'guest'} user={currentUser} view={currentView}>
         <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {currentView === 'profile' && currentUser && <Profile user={currentUser} onChange={setCurrentUser} />}
           {currentView === 'home' && <HomePage projects={allProjects} totalProjects={totalProjects} reels={reels} onExplore={() => setCurrentView('catalogue')} onSelect={handleSelectProject} onReels={() => setCurrentView('reels')} onRegister={() => handleOpenAuth('register')} />}
@@ -906,7 +909,9 @@ export default function App() {
           )}
           {currentView === 'porteur' && renderPorteurDashboard()}
           {currentView === 'admin' && renderAdmin()}
+          {currentView === 'selection' && currentUser && <MySelection onSelect={handleSelectProject} onExplore={() => setCurrentView('catalogue')} />}
         </main>
+        </SelectionProvider>
       </div>
 
       {/* Global Registration / Login Modal */}

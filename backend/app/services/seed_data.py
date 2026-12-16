@@ -11,6 +11,7 @@ from app.models.version import ProjectVersion
 from app.models.document import Document
 from app.models.passage import Passage
 from app.models.assistant_turn import AssistantTurn
+from app.models.selection import Selection
 from app.models.reel import Reel
 from app.models.authorization import InvestorAuthorization
 from app.models.contact_request import ContactRequest
@@ -27,6 +28,7 @@ def seed_database(force_reset: bool = False):
     try:
         if force_reset:
             # Nettoyer les tables
+            db.query(Selection).delete()
             db.query(AssistantTurn).delete()
             db.query(AuditLog).delete()
             db.query(ContactRequest).delete()
