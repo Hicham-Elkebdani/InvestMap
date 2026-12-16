@@ -14,7 +14,7 @@ from app.models.assistant_turn import AssistantTurn
 from app.models.selection import Selection
 from app.models.reel import Reel
 from app.models.authorization import InvestorAuthorization
-from app.models.contact_request import ContactRequest
+from app.models.contact_request import ContactRequest, Message
 from app.models.audit_log import AuditLog
 from app.services.pdf_generator import generate_smartdrop_pdf
 from app.config import settings
@@ -31,6 +31,7 @@ def seed_database(force_reset: bool = False):
             db.query(Selection).delete()
             db.query(AssistantTurn).delete()
             db.query(AuditLog).delete()
+            db.query(Message).delete()
             db.query(ContactRequest).delete()
             db.query(InvestorAuthorization).delete()
             db.query(Passage).delete()

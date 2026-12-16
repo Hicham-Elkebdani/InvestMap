@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
+import { SentRequests } from './Messages';
 import { Bookmark, Columns2 } from 'lucide-react';
 import { accountRequest } from '../api';
 import { formatDirhams } from '../money';
@@ -146,6 +147,7 @@ export function MySelection({ onSelect, onExplore, user }) {
       <button className="font-bold text-emerald-700" onClick={onExplore}>Explorer le catalogue →</button>
     </div>
     {user.role === 'investisseur' && <Recommendations onSelect={onSelect} />}
+    {user.role === 'investisseur' && <SentRequests />}
     <Comparison rows={items.filter(x => x.kind === 'comparison')} onSelect={onSelect} />
     <section>
       <h2 className="font-bold text-lg mb-3">Mes favoris ({favorites.length})</h2>

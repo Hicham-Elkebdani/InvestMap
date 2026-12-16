@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { RequestAccess, ManageAccess } from './components/Access';
 import Profile from './components/Profile';
 import { MySelection, SaveActions, SelectionProvider } from './components/Selections';
+import { Thread } from './components/Messages';
 import Navbar from './components/Navbar';
 import ProjectCard, { formatDirhams } from './components/ProjectCard';
 import FeaturedHeroCard from './components/FeaturedHeroCard';
@@ -443,14 +444,6 @@ export default function App() {
           </div>
         </div>
 
-        {contactModalOpen && (
-          <ContactModal
-            project={selectedProject}
-            currentUser={currentUser}
-            onClose={() => setContactModalOpen(false)}
-            onSuccess={() => {}}
-          />
-        )}
       </div>
     );
   };
@@ -650,6 +643,7 @@ export default function App() {
 
                     <p className="text-slate-600 italic">« {req.message} »</p>
 
+                    <Thread request={req} />
                     {req.status === 'pending' && (
                       <div className="pt-2 flex items-center gap-2">
                         <button
@@ -913,6 +907,10 @@ export default function App() {
         </SelectionProvider>
       </div>
 
+      {contactModalOpen && currentUser && selectedProject && (
+        <ContactModal project={selectedProject} currentUser={currentUser}
+          onClose={() => setContactModalOpen(false)} onSuccess={() => {}} />
+      )}
       {/* Global Registration / Login Modal */}
       <AuthModal
         isOpen={authModalOpen}
