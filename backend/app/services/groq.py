@@ -10,7 +10,7 @@ def enabled():
     return bool(settings.GROQ_API_KEY.strip()) and not settings.DEMO_MODE
 
 
-def chat_json(instructions, data):
+def chat_json(instructions, data, *, max_tokens=None):
     payload = {
         "model": settings.GROQ_CHAT_MODEL,
         "messages": [
@@ -19,6 +19,8 @@ def chat_json(instructions, data):
         ],
         "response_format": {"type": "json_object"},
     }
+    if max_tokens is not None:
+        payload["max_completion_tokens"] = max_tokens
     with httpx.Client(timeout=30.0) as client:
         response = client.post(
             "https://api.groq.com/openai/v1/chat/completions",
