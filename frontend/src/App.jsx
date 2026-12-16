@@ -488,8 +488,7 @@ export default function App() {
       const created = await api.createProject({
         title: newProjectTitle.trim(),
         region: newProjectRegion,
-        sector: newProjectSector,
-        target_amount_dh: 500000.0
+        sector: newProjectSector
       });
       setNewProjectTitle('');
       await refreshPortfolio();

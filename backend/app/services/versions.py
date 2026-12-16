@@ -33,8 +33,11 @@ LISTING_FIELDS = ("title", "city", "region", "sector", "stage", "target_amount_d
 
 
 def listing(project, version):
-    return {key: getattr(version, key) if getattr(version, key, None) is not None else getattr(project, key)
-            for key in LISTING_FIELDS}
+    fields = {key: getattr(version, key) if getattr(version, key, None) is not None else getattr(project, key)
+              for key in LISTING_FIELDS}
+    if version is not None:
+        fields["target_amount_dh"] = version.target_amount_dh
+    return fields
 
 
 def publish_listing(project, version):

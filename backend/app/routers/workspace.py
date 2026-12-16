@@ -19,7 +19,7 @@ def no_store(response: Response):
 
 
 router = APIRouter(prefix="/workspace", tags=["Espace personnel"], dependencies=[Depends(no_store)])
-Kind = Literal["favorite"]
+Kind = Literal["favorite", "comparison"]
 
 
 def published(db):

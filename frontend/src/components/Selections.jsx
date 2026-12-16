@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { Bookmark } from 'lucide-react';
+import { Bookmark, Columns2 } from 'lucide-react';
 import { accountRequest } from '../api';
 import { formatDirhams } from '../money';
 
@@ -56,8 +56,33 @@ function SaveButton({ id, kind, label, activeLabel, icon: Icon }) {
 export function SaveActions({ id }) {
   if (!useContext(Saved)) return null;
   return <div className="flex flex-wrap gap-2 my-3">
+    <SaveButton id={id} kind="comparison" label="Comparer" activeLabel="Comparé" icon={Columns2} />
     <SaveButton id={id} kind="favorite" label="Favori" activeLabel="En favoris" icon={Bookmark} />
   </div>;
+}
+
+function Comparison({ rows, onSelect }) {
+  const fields = [['sector', 'Secteur'], ['region', 'Région'], ['stage', 'Stade'], ['target_amount_dh', 'Financement']];
+  return <section className="rounded-2xl border border-slate-200 bg-white p-5">
+    <h2 className="font-bold text-lg mb-3">Comparateur ({rows.length})</h2>
+    {rows.length < 2 && <p className="text-sm mb-3">Ajoutez {rows.length ? 'un autre projet' : 'deux projets'} avec le bouton Comparer.</p>}
+    {rows.length > 0 && <div className="overflow-x-auto" tabIndex={0}>
+      <table className="w-full text-left text-sm">
+        <caption className="sr-only">Comparaison des fiches publiques</caption>
+        <thead><tr><th scope="col" className="p-3">Critère</th>
+          {rows.map(p => <th scope="col" key={p.id} className="min-w-44 p-3">
+            <button className="text-emerald-700 text-left" onClick={() => onSelect(p.id)}>{p.title} →</button>
+          </th>)}</tr></thead>
+        <tbody>{fields.map(([key, label]) => <tr className="border-t border-slate-200" key={key}>
+          <th scope="row" className="p-3">{label}</th>
+          {rows.map(p => <td className="p-3" key={p.id}>{key === 'target_amount_dh' ? formatDirhams(p[key]) : p[key] || 'Non spécifié'}</td>)}
+        </tr>)}</tbody>
+        <tfoot><tr><td />{rows.map(p => <td className="p-3" key={p.id}>
+          <SaveButton id={p.id} kind="comparison" label="Comparer" activeLabel="Retirer" icon={Columns2} />
+        </td>)}</tr></tfoot>
+      </table>
+    </div>}
+  </section>;
 }
 
 export function MySelection({ onSelect, onExplore }) {
@@ -68,6 +93,7 @@ export function MySelection({ onSelect, onExplore }) {
       <h1 className="text-2xl font-black text-slate-900">Ma sélection</h1>
       <button className="font-bold text-emerald-700" onClick={onExplore}>Explorer le catalogue →</button>
     </div>
+    <Comparison rows={items.filter(x => x.kind === 'comparison')} onSelect={onSelect} />
     <section>
       <h2 className="font-bold text-lg mb-3">Mes favoris ({favorites.length})</h2>
       {!favorites.length && <p>Utilisez le bouton Favori sur une fiche pour la retrouver ici.</p>}

@@ -86,7 +86,7 @@ class PDFProcessingPipeline:
                     manual.add(key)
                     continue
                 if key == "target_amount_dh" and was_generated and (not fact or fact["status"] != "sourced"):
-                    version.target_amount_dh = 0
+                    version.target_amount_dh = None
                 elif fact and fact["status"] == "sourced":
                     setattr(version, key, fact["value"])
             version.manual_fields = json.dumps(sorted(manual))

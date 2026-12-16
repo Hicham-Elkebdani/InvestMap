@@ -1,10 +1,11 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Column, String, Float, Integer, DateTime, ForeignKey, Text
+from sqlalchemy import Column, String, Integer, DateTime, ForeignKey, Text
 from sqlalchemy.orm import relationship
 from app.database import Base
+from app.models.funding import Funding
 
-class ProjectVersion(Base):
+class ProjectVersion(Funding, Base):
     __tablename__ = "project_versions"
 
     id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
@@ -18,7 +19,6 @@ class ProjectVersion(Base):
     summary = Column(Text, nullable=True)
     detailed_description = Column(Text, nullable=True)
     team_description = Column(Text, nullable=True)
-    target_amount_dh = Column(Float, nullable=False, default=0.0)
     stage = Column(String, nullable=True)
     currency = Column(String, default="DH")
     
