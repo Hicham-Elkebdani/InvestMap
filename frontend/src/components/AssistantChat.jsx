@@ -9,7 +9,7 @@ function answerMessage(response) {
   };
 }
 
-export default function AssistantChat({ project, currentUser }) {
+export default function AssistantChat({ project, currentUser, initialThread }) {
   const hasDocument = project.document?.processing_status === 'completed';
   const isAuthorized = Boolean(currentUser && project.is_authorized);
   const canAsk = isAuthorized && hasDocument;
@@ -27,7 +27,7 @@ export default function AssistantChat({ project, currentUser }) {
   }]);
   const [inputQuestion, setInputQuestion] = useState('');
   const [sampleQuestions, setSampleQuestions] = useState([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(Boolean(initialThread && canAsk));
   const [conversationId, setConversationId] = useState('');
   const [threads, setThreads] = useState([]);
   const welcome = useRef(messages[0]);
@@ -92,6 +92,21 @@ export default function AssistantChat({ project, currentUser }) {
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!initialThread || !canAsk) return;
+    let active = true;
+    api.assistantHistory(project.id, initialThread).then(turns => {
+      if (!active) return;
+      setConversationId(initialThread);
+      setMessages(turns.flatMap(turn => [
+        { sender: 'user', text: turn.question }, answerMessage(turn.response),
+      ]));
+    }).catch(error => {
+      if (active) setMessages([{ sender: 'assistant', isError: true, text: error.message }]);
+    }).finally(() => { if (active) setIsLoading(false); });
+    return () => { active = false; };
+  }, [initialThread, canAsk, project.id]);
 
   const handleSend = async (questionText) => {
     const question = (questionText || inputQuestion).trim();

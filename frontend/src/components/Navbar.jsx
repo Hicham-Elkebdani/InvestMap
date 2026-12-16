@@ -9,12 +9,12 @@ import {
   Menu, 
   X,
   ChevronDown,
-  Bell,
   Sparkles,
   Award,
   Moon,
   Sun
 } from 'lucide-react';
+import Notifications from './Notifications';
 import InvestMapLogo from './InvestMapLogo';
 
 export default function Navbar({ 
@@ -91,6 +91,7 @@ export default function Navbar({
             <span className="bg-amber-100 text-amber-900 text-[10px] px-1.5 py-0.2 rounded-full font-extrabold">60s</span>
           </button>
 
+          {currentUser && <button className="px-3 py-2 text-xs font-bold text-emerald-700" onClick={() => setCurrentView('selection')}>Ma sélection</button>}
           {/* Porteur Dashboard link */}
           {currentUser?.role === 'porteur' && (
             <button
@@ -122,6 +123,7 @@ export default function Navbar({
           )}
         </nav>
 
+        {currentUser && <Notifications key={currentUser.id} navigate={setCurrentView} />}
         {/* Right: Authentication & User Actions */}
         <div className="hidden xl:flex items-center gap-3">
           <button onClick={toggleTheme} className="theme-toggle" aria-label={theme === 'dark' ? 'Activer le mode clair' : 'Activer le mode sombre'} title={theme === 'dark' ? 'Mode clair' : 'Mode sombre'}>{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
@@ -289,6 +291,7 @@ export default function Navbar({
           <div className="pt-4 border-t border-slate-100">
             {currentUser ? (
               <div className="space-y-2">
+                <button className="w-full text-left px-3 py-2 font-bold" onClick={() => { setCurrentView('selection'); setMobileMenuOpen(false); }}>Ma sélection</button>
                 <button className="w-full text-left px-3 py-2 font-bold" onClick={() => { setCurrentView('profile'); setMobileMenuOpen(false); }}>Mon profil</button>
                 <div className="mobile-profile-card">
                   <span className="profile-avatar" aria-hidden="true"><img src={currentUser.avatar || "/profile-avatar.svg"} alt="" /></span>

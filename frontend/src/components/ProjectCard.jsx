@@ -1,3 +1,4 @@
+import { SaveActions } from './Selections';
 import React from 'react';
 import { 
   MapPin, 
@@ -13,10 +14,8 @@ import {
 } from 'lucide-react';
 import { projectImage, projectImageFallback } from '../projectImages';
 
-export function formatDirhams(amount) {
-  if (!amount && amount !== 0) return 'Non spécifié';
-  return `${Math.round(amount).toLocaleString('fr-FR')} DH`;
-}
+import { formatDirhams } from '../money';
+export { formatDirhams };
 
 export default function ProjectCard({ 
   project, 
@@ -110,6 +109,7 @@ export default function ProjectCard({
           </p>
         </div>
 
+        <SaveActions id={project.id} />
         {/* Metrics Box */}
         <div className="pt-3 border-t border-slate-100 bg-slate-50/70 -mx-5 -mb-5 px-5 py-3.5 mt-auto">
           <div className="grid grid-cols-2 gap-3 mb-3">

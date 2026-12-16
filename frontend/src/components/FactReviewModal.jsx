@@ -22,7 +22,7 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
     summary: version?.summary || '',
     detailed_description: version?.detailed_description || '',
     team_description: version?.team_description || '',
-    target_amount_dh: version?.target_amount_dh ?? project.target_amount_dh ?? 0,
+    target_amount_dh: version ? version.target_amount_dh : project.target_amount_dh,
     stage: version?.stage || project.stage || 'Prototype / MVP',
     sector: project.sector || '',
     region: project.region || ''
@@ -163,8 +163,8 @@ export default function FactReviewModal({ project, onClose, onRefresh }) {
                 <label className="block text-xs font-medium text-slate-700 mb-1">Montant recherché (DH)</label>
                 <input
                   type="number"
-                  id="edit-target_amount_dh" value={formData.target_amount_dh}
-                  onChange={(e) => setFormData({ ...formData, target_amount_dh: parseFloat(e.target.value) || 0 })}
+                  id="edit-target_amount_dh" min="0" step="any" placeholder="Non spécifié" value={formData.target_amount_dh ?? ''}
+                  onChange={(e) => setFormData({ ...formData, target_amount_dh: e.target.value === '' ? null : Number(e.target.value) })}
                   className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-900"
                 />
               </div>

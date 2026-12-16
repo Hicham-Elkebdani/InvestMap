@@ -18,3 +18,13 @@ class ContactRequest(Base):
 
     project = relationship("Project", back_populates="contact_requests")
     investor = relationship("User", back_populates="contact_requests")
+
+
+class Message(Base):
+    __tablename__ = "contact_messages"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    request_id = Column(String, ForeignKey("contact_requests.id", ondelete="CASCADE"), nullable=False, index=True)
+    sender_id = Column(String, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    body = Column(Text, nullable=False)
+    created_at = Column(DateTime, nullable=False, default=lambda: datetime.now(timezone.utc))

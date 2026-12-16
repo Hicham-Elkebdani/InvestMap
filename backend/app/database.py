@@ -43,6 +43,8 @@ def init_db():
     import app.models.contact_request
     import app.models.audit_log
     import app.models.assistant_turn
+    import app.models.selection
+    import app.models.notification
     
     if settings.INVESTMAP_SUPABASE:
         with engine.connect() as connection:
@@ -52,7 +54,9 @@ def init_db():
         if engine.dialect.name == "sqlite":
             with engine.begin() as conn:
                 for table, fields in {"passages": {"position": "INTEGER", "header_page": "INTEGER"},
-                                      "project_versions": {"manual_fields": "TEXT"}}.items():
+                                      "preferences": {"investment_filters": "VARCHAR"},
+                                      "projects": {"public_views": "INTEGER NOT NULL DEFAULT 0", "amount_unknown": "BOOLEAN NOT NULL DEFAULT 0"},
+                                      "project_versions": {"manual_fields": "TEXT", "amount_unknown": "BOOLEAN NOT NULL DEFAULT 0"}}.items():
                     present = {r[1] for r in conn.exec_driver_sql(f"PRAGMA table_info({table})")}
                     for key, sql_type in fields.items():
                         if key not in present:

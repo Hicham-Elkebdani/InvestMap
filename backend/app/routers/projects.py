@@ -48,7 +48,7 @@ class CreateProjectRequest(ProjectFields):
     region: str
     city: Optional[str] = None
     stage: Optional[str] = "Prototype / MVP"
-    target_amount_dh: float = Field(0, ge=0, allow_inf_nan=False)
+    target_amount_dh: Optional[float] = Field(None, ge=0, allow_inf_nan=False)
 
 class UpdateVersionRequest(ProjectFields):
     title: Optional[str] = None
@@ -211,7 +211,7 @@ def create_project(
         region=data.region,
         city=data.city,
         stage=data.stage or "Prototype / MVP",
-        target_amount_dh=data.target_amount_dh or 0.0,
+        target_amount_dh=data.target_amount_dh,
         status="draft",
         owner_id=current_user.id,
         current_version_id=version_id
@@ -225,7 +225,7 @@ def create_project(
         summary=f"Projet {data.title} en cours de préparation.",
         detailed_description="",
         team_description="",
-        target_amount_dh=data.target_amount_dh or 0.0,
+        target_amount_dh=data.target_amount_dh,
         stage=data.stage or "Prototype / MVP",
         title=project.title, sector=project.sector, region=project.region, city=project.city,
         status="draft"
@@ -260,7 +260,14 @@ def get_project_detail(
         if not can_manage(current_user, project):
             raise HTTPException(status_code=403, detail="Ce projet n'est pas encore accessible au public.")
 
-    return project_to_dict(project, current_user, db)
+    result = project_to_dict(project, current_user, db)
+    if project.status == "published" and not can_manage(current_user, project):
+        # Ne pas changer la date de modification éditoriale ni enregistrer de visiteur.
+        db.query(Project).filter_by(id=project.id, status="published").update(
+            {Project.public_views: Project.public_views + 1, Project.updated_at: Project.updated_at},
+            synchronize_session=False)
+        db.commit()
+    return result
 
 @router.post("/{project_id}/access", status_code=201)
 def request_access(project_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
@@ -298,6 +305,8 @@ def update_project_version(
     project = managed_project(db, project_id, current_user)
     previous = get_version(db, project)
     changes = data.model_dump(exclude_none=True)
+    if "target_amount_dh" in data.model_fields_set:
+        changes["target_amount_dh"] = data.target_amount_dh
     fields = listing(project, previous)
     if previous.status == "changes_requested" and not any(
         value != fields.get(key, getattr(previous, key)) for key, value in changes.items()
