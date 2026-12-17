@@ -9,6 +9,7 @@ from fastapi.responses import FileResponse
 from app.config import settings
 from app.database import init_db, engine
 from app.services.seed_data import seed_database
+from app.services import groq
 
 from app.routers.workspace import router as workspace_router
 from app.routers.profile import router as profile_router
@@ -72,6 +73,7 @@ def healthcheck():
         "status": "healthy",
         "service": "InvestMap Backend",
         "demo_mode": settings.DEMO_MODE,
+        "groq_configured": groq.enabled(),
         "database": "connected",
         "supabase": settings.INVESTMAP_SUPABASE
     }

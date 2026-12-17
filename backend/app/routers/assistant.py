@@ -1,14 +1,28 @@
-from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.user import User
-from app.services import conversations
+from app.services import conversations, public_chat
 from app.routers.auth import get_current_user
 
-router = APIRouter(prefix="/assistant", tags=["Assistant Investisseur"])
+router = APIRouter(prefix="/assistant", tags=["Assistant InvestMap"])
+
+class PublicQuestion(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    question: str = Field(min_length=1, max_length=600)
+    previous: str | None = Field(None, min_length=1, max_length=600)
+
+
+@router.post("/public")
+def ask_public(data: PublicQuestion, request: Request, response: Response, db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    public_chat.quota.check(request.client.host if request.client else "unknown")
+    return public_chat.answer(db, data.question, data.previous)
+
 
 class AskQuestionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     project_id: str
     question: str = Field(max_length=800)
     conversation_id: str | None = Field(default=None, min_length=1, max_length=36)

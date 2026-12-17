@@ -11,7 +11,7 @@ import FilterBar from './components/FilterBar';
 import AuthModal from './components/AuthModal';
 import InvestMapLogo from './components/InvestMapLogo';
 import ReelViewer from './components/ReelViewer';
-import AssistantChat from './components/AssistantChat';
+import ChatPanel from './components/ChatPanel';
 import HomePage from './components/HomePage';
 import ProjectAnalytics from './components/ProjectAnalytics';
 import { projectImage, projectImageFallback } from './projectImages';
@@ -64,6 +64,7 @@ export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState('register'); // 'register' or 'login'
   const [resumeId, setResumeId] = useState('');
+  const [chatMode, setChatMode] = useState('public');
   const [chatOpen, setChatOpen] = useState(false);
   const [uploadingReelProjId, setUploadingReelProjId] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -178,12 +179,15 @@ export default function App() {
   const resumeDiscussion = async row => {
     const project = await handleSelectProject(row.project_id);
     if (!project) return;
+    setChatMode('private');
     setResumeId(row.id);
     setChatOpen(true);
   };
 
   const handleAskIAFromCard = async (project) => {
-    await handleSelectProject(project);
+    const full = await handleSelectProject(project);
+    if (!full) return;
+    setChatMode(currentUser && full.is_authorized ? 'private' : 'public');
     setChatOpen(true);
   };
 
@@ -451,7 +455,7 @@ export default function App() {
             <div className="assistant-intro-icon"><Bot size={23} /></div>
             <h3>Une question sur ce projet ?</h3>
             <p>Ouvrez l’assistant documentaire pour explorer le dossier et ses références.</p>
-            <button onClick={() => setChatOpen(true)}>Discuter du projet <ArrowRight size={17} /></button>
+            <button onClick={() => { setChatMode('private'); setChatOpen(true); }}>Interroger le dossier <ArrowRight size={17} /></button>
           </div>
         </div>
 
@@ -934,15 +938,12 @@ export default function App() {
       />
 
       <div className="chat-dock">
-        {chatOpen && <div id="investmap-chat" className="chat-popover" role="dialog" aria-label="Assistant InvestMap">
-          <div className="chat-popover-top">
-            <span className="chat-header-icon"><Bot size={20} aria-hidden="true" /></span>
-            <span className="chat-header-copy"><strong>Assistant InvestMap</strong><small>Réponses sur les projets et leurs dossiers</small></span>
-            <button className="chat-close" onClick={() => setChatOpen(false)} aria-label="Fermer l’assistant"><X size={18} /></button>
-          </div>
-          {selectedProject ? <AssistantChat initialThread={resumeId} key={[resumeId, currentUser?.id, selectedProject.id, selectedProject.current_version?.id, selectedProject.is_authorized, selectedProject.document?.id, selectedProject.document?.processing_status].join('/')} project={selectedProject} currentUser={currentUser} /> : <div className="chat-project-picker"><strong>Choisissez un projet</strong><p>Sélectionnez le dossier sur lequel vous souhaitez poser une question.</p><div>{projects.map(project => <button key={project.id} onClick={() => handleSelectProject(project)}><span>{project.title}</span><ArrowRight size={16} aria-hidden="true" /></button>)}</div></div>}
-        </div>}
-        <button className="chat-trigger" onClick={() => setChatOpen(open => !open)} aria-label={chatOpen ? 'Fermer l’assistant' : 'Ouvrir l’assistant'} aria-expanded={chatOpen} aria-controls={chatOpen ? 'investmap-chat' : undefined}>{chatOpen ? <X size={24} /> : <Bot size={26} />}</button>
+        {chatOpen && <ChatPanel key={currentUser?.id || 'guest'} mode={chatMode} onMode={setChatMode}
+          user={currentUser} project={selectedProject} initialThread={resumeId}
+          projects={currentUser?.role === 'porteur' ? [...allProjects, ...owned] : allProjects}
+          onSelect={handleSelectProject} onClose={() => setChatOpen(false)}
+          onLogin={() => { setChatOpen(false); handleOpenAuth('login'); }} />}
+        <button className="chat-trigger" onClick={() => { if (!chatOpen) setChatMode('public'); setChatOpen(open => !open); }} aria-label={chatOpen ? 'Fermer l’assistant' : 'Ouvrir l’assistant'} aria-expanded={chatOpen} aria-controls={chatOpen ? 'investmap-chat' : undefined}>{chatOpen ? <X size={24} /> : <Bot size={26} />}</button>
       </div>
 
       {/* Modern Institutional Footer */}

@@ -5,7 +5,7 @@ import { api } from '../api';
 function answerMessage(response) {
   return {
     sender: 'assistant', text: response.answer, citations: response.citations || [],
-    isFound: response.is_found_in_dossier,
+    isFound: response.is_found_in_dossier, mode: response.mode,
   };
 }
 
@@ -174,7 +174,8 @@ export default function AssistantChat({ project, currentUser, initialThread }) {
         </div>
       )}
 
-      {canAsk && !conversationId && sampleQuestions.length > 0 && (
+      <div ref={messagesRef} className="assistant-messages" role="log" aria-label="Conversation avec l’assistant" aria-live="polite">
+      {canAsk && !conversationId && messages.length === 1 && sampleQuestions.length > 0 && (
         <div className="assistant-suggestions">
           <span><Sparkles size={14} aria-hidden="true" /> Questions suggérées</span>
           <div className="assistant-suggestion-list">
@@ -187,12 +188,13 @@ export default function AssistantChat({ project, currentUser, initialThread }) {
         </div>
       )}
 
-      <div ref={messagesRef} className="assistant-messages" role="log" aria-label="Conversation avec l’assistant" aria-live="polite">
         {messages.map((message, index) => (
           <div key={index} className={`assistant-message ${message.sender === 'user' ? 'from-user' : 'from-assistant'}`}>
             {message.sender === 'assistant' && <span className="assistant-message-icon" aria-hidden="true"><Bot size={15} /></span>}
             <div className={`assistant-bubble ${message.isError ? 'is-error' : ''}`}>
               <p>{message.text}</p>
+              {message.isFound && message.mode === 'groq_live' && <small>Groq · sources vérifiées</small>}
+              {message.isFound && message.mode === 'extraction_locale' && <small>Extrait local · sans appel à Groq</small>}
               {message.citations?.length > 0 && (
                 <div className="assistant-citations">
                   <span>Sources du dossier</span>

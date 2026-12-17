@@ -256,6 +256,15 @@ export const api = {
     }));
   },
 
+  askPublic: async (question, previous) => {
+    const res = await fetch(API_BASE + '/assistant/public', {
+      method: 'POST', credentials: 'omit', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, previous })
+    });
+    return handleResponse(res);
+  },
+
   askAssistant: async (projectId, question, conversationId) => {
     const res = await apiFetch(`${API_BASE}/assistant/ask`, {
       method: 'POST',
