@@ -15,8 +15,8 @@ export default function ChatPanel({ mode, onMode, user, project, projects, onSel
       <button className="chat-close" onClick={onClose} aria-label="Fermer l’assistant"><X size={18} /></button>
     </div>
     <div className="chat-modes" role="group" aria-label="Choisir le type de conversation">
-      <button aria-pressed={isPublic} onClick={() => onMode('public')}><Globe2 size={15} />Chat public</button>
-      <button aria-pressed={!isPublic} onClick={() => onMode('private')}><LockKeyhole size={15} />Dossier privé</button>
+      <button type="button" aria-pressed={isPublic} onClick={() => onMode('public')}><Globe2 size={14} aria-hidden="true" />Chat public</button>
+      <button type="button" aria-pressed={!isPublic} onClick={() => onMode('private')}><LockKeyhole size={14} aria-hidden="true" />Dossier privé</button>
     </div>
     {isPublic ? <PublicChat onSelect={async id => { if (await onSelect(id)) onClose(); }} /> :
       !user ? <div className="chat-locked">
